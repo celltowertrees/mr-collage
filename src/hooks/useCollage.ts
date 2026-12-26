@@ -2,7 +2,6 @@ import { useState, useCallback, useEffect, useRef } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import {
   BaseObject,
-  CanvasState,
   CARD_SIZES,
   CARD_UNITS_PER_INCH,
   CardSizeId,
@@ -21,15 +20,11 @@ import {
   Tool,
 } from '../types';
 import type { BgRect } from './useBgRectDrawer';
-import { saveState, loadState } from '../store';
+import { loadState } from '../store';
+import { useAutosave } from './useAutosave';
 import { useHistory } from './useHistory';
 import { DEFAULT_FONT_FAMILY } from '../utils/googleFonts';
 import { applyObjectChanges, duplicateObject, linkCardBack, remapIds, removeObjects } from '../utils/cardPair';
-
-// Quiet window for collapsing a burst of edits into a single save. Long
-// enough to swallow most of a gesture, short enough that a tab killed
-// mid-gesture loses at most this much of it.
-const SAVE_DEBOUNCE_MS = 400;
 
 // What a new text object says until it's typed over (it starts selected).
 export const PLACEHOLDER_TEXT = 'Your Text Here';
@@ -58,20 +53,6 @@ export function useCollage() {
   const [stageScale, setStageScale] = useState(1);
   const nextZIndex = useRef(1);
   const initialized = useRef(false);
-  // Each save chains onto the last so overlapping saveState() calls (fired in
-  // quick succession, e.g. by coalesced slider updates) resolve in the order
-  // they were scheduled — otherwise an earlier call's IndexedDB round-trip
-  // could finish after a later one's and overwrite localStorage with stale data.
-  const saveQueue = useRef(Promise.resolve());
-  // A continuous gesture (dragging a slider, orbiting a 3D object, holding an
-  // arrow key) pushes a new `images` array on every frame. Persisting each one
-  // is pure waste — only the state the gesture settles on matters. A leading
-  // timer collapses the whole burst into one save; `pendingSave` always holds
-  // the newest state, so nothing that lands mid-window is lost, just deferred.
-  const saveTimer = useRef<number | null>(null);
-  const pendingSave = useRef<CanvasState | null>(null);
-  const lastSaveAt = useRef(0);
-  const lastSavedIds = useRef('');
 
   useEffect(() => {
     loadState().then((saved) => {
@@ -87,60 +68,7 @@ export function useCollage() {
     });
   }, [resetImages]);
 
-  // Writes whatever's pending right now, and restarts the quiet window.
-  const flushSave = useCallback(() => {
-    if (saveTimer.current !== null) {
-      clearTimeout(saveTimer.current);
-      saveTimer.current = null;
-    }
-    const state = pendingSave.current;
-    if (!state) return;
-    pendingSave.current = null;
-    lastSaveAt.current = Date.now();
-    saveQueue.current = saveQueue.current.then(() =>
-      saveState(state).catch((err) => console.warn('Save failed:', err))
-    );
-  }, []);
-
-  useEffect(() => {
-    if (!initialized.current) return;
-    pendingSave.current = { images, stagePosition, stageScale };
-
-    // Which objects exist is a structural change — adding, deleting,
-    // duplicating, or an undo that does any of those. Those are discrete and
-    // infrequent, and something the user would be alarmed to lose, so they
-    // never wait behind the window. Everything else is a mutation of objects
-    // that already exist, which is where continuous gestures live.
-    const ids = images.map((obj) => obj.id).join(',');
-    const structural = ids !== lastSavedIds.current;
-    lastSavedIds.current = ids;
-    if (structural) {
-      flushSave();
-      return;
-    }
-
-    // A trailing save is already booked — this change will ride along with it.
-    if (saveTimer.current !== null) return;
-    const sinceLast = Date.now() - lastSaveAt.current;
-    // Leading edge: the first mutation after a quiet spell persists straight
-    // away, so the stored state is never stale while the user sits idle. Only
-    // a change arriving during an already-active window gets deferred, which
-    // is exactly the continuous-gesture case worth collapsing.
-    if (sinceLast >= SAVE_DEBOUNCE_MS) {
-      flushSave();
-      return;
-    }
-    saveTimer.current = window.setTimeout(flushSave, SAVE_DEBOUNCE_MS - sinceLast);
-  }, [images, stagePosition, stageScale, flushSave]);
-
-  // Don't strand the tail of a gesture behind an unfired timer.
-  useEffect(() => {
-    window.addEventListener('pagehide', flushSave);
-    return () => {
-      window.removeEventListener('pagehide', flushSave);
-      flushSave();
-    };
-  }, [flushSave]);
+  useAutosave({ images, stagePosition, stageScale }, initialized);
 
   // The content-space point at the middle of the window, where uploaded and
   // generated objects are placed.

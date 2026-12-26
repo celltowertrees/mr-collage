@@ -1,8 +1,8 @@
 import { useState, useCallback, useEffect } from 'react';
 import Konva from 'konva';
 import { CollageImage, CropRect } from '../types';
-import { stageToImageLocal, localToStage } from '../utils/geometry';
-import { useStagePointer } from './useStagePointer';
+import { localToStage } from '../utils/geometry';
+import { useLocalDrag, type LocalPoint } from './useLocalDrag';
 
 interface UseCropDrawerProps {
   active: boolean;
@@ -11,66 +11,39 @@ interface UseCropDrawerProps {
 }
 
 export function useCropDrawer({ active, targetImage, stageRef }: UseCropDrawerProps) {
-  const [drawing, setDrawing] = useState(false);
-  const [startPoint, setStartPoint] = useState<{ x: number; y: number } | null>(null);
-  const [currentPoint, setCurrentPoint] = useState<{ x: number; y: number } | null>(null);
   // The last confirmed drag, in the target image's current local space —
   // clamped to its bounds. Cleared whenever crop mode is (re-)entered or the
   // selected image changes, so a stale rect never leaks into a new session.
   const [committedRect, setCommittedRect] = useState<CropRect | null>(null);
 
   useEffect(() => {
-    setDrawing(false);
-    setStartPoint(null);
-    setCurrentPoint(null);
     setCommittedRect(null);
   }, [active, targetImage?.id]);
 
-  const getStagePointer = useStagePointer(stageRef);
-
-  const handleMouseDown = useCallback(
-    (e: Konva.KonvaEventObject<MouseEvent>) => {
-      if (!targetImage || !active) return;
-      const pt = getStagePointer();
-      if (!pt) return;
-      e.evt.preventDefault();
-      const local = stageToImageLocal(pt.x, pt.y, targetImage);
-      setStartPoint(local);
-      setCurrentPoint(local);
-      setDrawing(true);
-    },
-    [active, targetImage, getStagePointer]
-  );
-
-  const handleMouseMove = useCallback(() => {
-    if (!targetImage || !active || !drawing || !startPoint) return;
-    const pt = getStagePointer();
-    if (!pt) return;
-    setCurrentPoint(stageToImageLocal(pt.x, pt.y, targetImage));
-  }, [active, targetImage, drawing, startPoint, getStagePointer]);
-
-  const handleMouseUp = useCallback(() => {
-    if (!targetImage || !drawing || !startPoint || !currentPoint) return;
-    setDrawing(false);
-    setStartPoint(null);
-    setCurrentPoint(null);
-
-    const x = Math.min(startPoint.x, currentPoint.x);
-    const y = Math.min(startPoint.y, currentPoint.y);
-    const width = Math.abs(currentPoint.x - startPoint.x);
-    const height = Math.abs(currentPoint.y - startPoint.y);
+  const handleCommit = useCallback((img: CollageImage, start: LocalPoint, end: LocalPoint) => {
+    const x = Math.min(start.x, end.x);
+    const y = Math.min(start.y, end.y);
+    const width = Math.abs(end.x - start.x);
+    const height = Math.abs(end.y - start.y);
     if (width <= 5 || height <= 5) return;
 
     // Clamp to the image's current local bounds — the crop box can't extend
     // past pixels that aren't currently displayed.
     const clampedX = Math.max(0, x);
     const clampedY = Math.max(0, y);
-    const clampedWidth = Math.min(width - (clampedX - x), targetImage.width - clampedX);
-    const clampedHeight = Math.min(height - (clampedY - y), targetImage.height - clampedY);
+    const clampedWidth = Math.min(width - (clampedX - x), img.width - clampedX);
+    const clampedHeight = Math.min(height - (clampedY - y), img.height - clampedY);
     if (clampedWidth <= 5 || clampedHeight <= 5) return;
 
     setCommittedRect({ x: clampedX, y: clampedY, width: clampedWidth, height: clampedHeight });
-  }, [targetImage, drawing, startPoint, currentPoint]);
+  }, []);
+
+  const drag = useLocalDrag({
+    active,
+    target: targetImage,
+    stageRef,
+    onCommit: handleCommit,
+  });
 
   const getPreviewRect = useCallback((): {
     x: number;
@@ -82,12 +55,12 @@ export function useCropDrawer({ active, targetImage, stageRef }: UseCropDrawerPr
     if (!targetImage) return null;
 
     const local =
-      drawing && startPoint && currentPoint
+      drag.drawing && drag.startPoint && drag.currentPoint
         ? {
-            x: Math.min(startPoint.x, currentPoint.x),
-            y: Math.min(startPoint.y, currentPoint.y),
-            width: Math.abs(currentPoint.x - startPoint.x),
-            height: Math.abs(currentPoint.y - startPoint.y),
+            x: Math.min(drag.startPoint.x, drag.currentPoint.x),
+            y: Math.min(drag.startPoint.y, drag.currentPoint.y),
+            width: Math.abs(drag.currentPoint.x - drag.startPoint.x),
+            height: Math.abs(drag.currentPoint.y - drag.startPoint.y),
           }
         : committedRect;
     if (!local) return null;
@@ -100,12 +73,12 @@ export function useCropDrawer({ active, targetImage, stageRef }: UseCropDrawerPr
       height: local.height * Math.abs(targetImage.scaleY),
       rotation: targetImage.rotation,
     };
-  }, [targetImage, drawing, startPoint, currentPoint, committedRect]);
+  }, [targetImage, drag.drawing, drag.startPoint, drag.currentPoint, committedRect]);
 
   return {
-    handleMouseDown,
-    handleMouseMove,
-    handleMouseUp,
+    handleMouseDown: drag.handleMouseDown,
+    handleMouseMove: drag.handleMouseMove,
+    handleMouseUp: drag.handleMouseUp,
     getPreviewRect,
     committedRect,
   };
