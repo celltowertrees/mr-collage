@@ -216,6 +216,61 @@ export function useCanvasViewport({
     if (e.button === 1) e.preventDefault(); // no autoscroll
   }, []);
 
+  // Two-finger pinch-to-zoom and pan on touchscreens. Moves the Konva stage
+  // directly per touch frame and commits once the gesture ends.
+  const pinchRef = useRef<{ midX: number; midY: number; dist: number } | null>(null);
+
+  const readPinch = (touches: React.TouchList, rect: DOMRect) => {
+    const a = touches[0];
+    const b = touches[1];
+    return {
+      midX: (a.clientX + b.clientX) / 2 - rect.left,
+      midY: (a.clientY + b.clientY) / 2 - rect.top,
+      dist: Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY),
+    };
+  };
+
+  const onTouchStart = useCallback(
+    (e: React.TouchEvent<HTMLDivElement>) => {
+      if (e.touches.length !== 2) return;
+      stageRef.current?.stopDrag();
+      pinchRef.current = readPinch(e.touches, e.currentTarget.getBoundingClientRect());
+    },
+    [stageRef]
+  );
+
+  const onTouchMove = useCallback(
+    (e: React.TouchEvent<HTMLDivElement>) => {
+      if (e.touches.length !== 2) return;
+      const prev = pinchRef.current;
+      const view = currentView();
+      if (!prev || !view) return;
+      const next = readPinch(e.touches, e.currentTarget.getBoundingClientRect());
+      pinchRef.current = next;
+      const factor = prev.dist > 0 ? next.dist / prev.dist : 1;
+      const panned: View = {
+        ...view,
+        x: view.x + (next.midX - prev.midX),
+        y: view.y + (next.midY - prev.midY),
+      };
+      applyView(zoomAbout(panned, { x: next.midX, y: next.midY }, factor), false);
+    },
+    [currentView, applyView]
+  );
+
+  const onTouchEnd = useCallback(
+    (e: React.TouchEvent<HTMLDivElement>) => {
+      if (!pinchRef.current || e.touches.length >= 2) return;
+      pinchRef.current = null;
+      const view = currentView();
+      if (view) {
+        onStageScaleChange(view.scale);
+        onStagePositionChange({ x: view.x, y: view.y });
+      }
+    },
+    [currentView, onStageScaleChange, onStagePositionChange]
+  );
+
   return {
     toContentPoint,
     handleWheel,
@@ -227,6 +282,10 @@ export function useCanvasViewport({
       onPointerUp,
       onPointerCancel: onPointerUp,
       onMouseDown,
+      onTouchStart,
+      onTouchMove,
+      onTouchEnd,
+      onTouchCancel: onTouchEnd,
     },
   };
 }

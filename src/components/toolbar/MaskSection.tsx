@@ -13,7 +13,6 @@ export function MaskSection({ obj }: { obj: ArtworkObject }) {
 
   return (
     <div className="toolbar-section">
-      <div className="toolbar-divider" />
       {image && (
         <>
           <ToolButton active={tool === 'mask-circle'} onClick={() => toggleTool('mask-circle')} title="Circle Mask">
@@ -54,7 +53,6 @@ export function MaskSection({ obj }: { obj: ArtworkObject }) {
               : 'Click and drag to draw mask'}
         </span>
       )}
-      <div className="toolbar-divider" />
     </div>
   );
 }

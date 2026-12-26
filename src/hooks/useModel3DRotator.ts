@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useRef } from 'react';
-import Konva from 'konva';
 import { CollageObject, Rotation3D } from '../types';
+import type { StagePointerEvent } from './pointerTool';
+
+function pointerClientXY(evt: MouseEvent | TouchEvent): { x: number; y: number } | null {
+  if ('touches' in evt) {
+    const touch = evt.touches[0];
+    return touch ? { x: touch.clientX, y: touch.clientY } : null;
+  }
+  return { x: evt.clientX, y: evt.clientY };
+}
 
 // Screen pixels to degrees. Half a degree per pixel means a ~360px drag turns
 // the object most of the way around, which feels close to direct manipulation
@@ -32,13 +40,15 @@ export function useModel3DRotator({ active, targetImage, onChange }: UseModel3DR
   }, [active, targetImage?.id]);
 
   const handleMouseDown = useCallback(
-    (e: Konva.KonvaEventObject<MouseEvent>) => {
+    (e: StagePointerEvent) => {
       if (!active || !model) return;
+      const pt = pointerClientXY(e.evt);
+      if (!pt) return;
       e.evt.preventDefault();
       dragRef.current = {
         id: model.id,
-        startX: e.evt.clientX,
-        startY: e.evt.clientY,
+        startX: pt.x,
+        startY: pt.y,
         from: { ...model.rotation3D },
       };
     },
@@ -46,11 +56,13 @@ export function useModel3DRotator({ active, targetImage, onChange }: UseModel3DR
   );
 
   const handleMouseMove = useCallback(
-    (e: Konva.KonvaEventObject<MouseEvent>) => {
+    (e: StagePointerEvent) => {
       const drag = dragRef.current;
       if (!active || !drag) return;
-      const dx = (e.evt.clientX - drag.startX) * DEGREES_PER_PIXEL;
-      const dy = (e.evt.clientY - drag.startY) * DEGREES_PER_PIXEL;
+      const pt = pointerClientXY(e.evt);
+      if (!pt) return;
+      const dx = (pt.x - drag.startX) * DEGREES_PER_PIXEL;
+      const dy = (pt.y - drag.startY) * DEGREES_PER_PIXEL;
       const next: Rotation3D = e.evt.shiftKey
         ? { x: drag.from.x, y: drag.from.y, z: drag.from.z + dx }
         : { x: drag.from.x + dy, y: drag.from.y + dx, z: drag.from.z };

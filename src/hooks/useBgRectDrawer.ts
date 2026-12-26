@@ -1,6 +1,7 @@
 import { useRef, useState, useCallback } from 'react';
 import Konva from 'konva';
 import { useStagePointer } from './useStagePointer';
+import type { StagePointerEvent } from './pointerTool';
 
 export interface BgRect {
   x: number;
@@ -23,7 +24,7 @@ export function useBgRectDrawer({ active, stageRef, onComplete }: UseBgRectDrawe
   const getStagePointer = useStagePointer(stageRef);
 
   const handleMouseDown = useCallback(
-    (e: Konva.KonvaEventObject<MouseEvent>) => {
+    (e: StagePointerEvent) => {
       if (!active) return;
       const pt = getStagePointer();
       if (!pt) return;

@@ -153,11 +153,17 @@ function CollageWorkspace() {
 
   useEffect(() => {
     const handleResize = () => {
-      stageRef.current?.width(window.innerWidth);
-      stageRef.current?.height(window.innerHeight);
+      const width = window.visualViewport?.width ?? window.innerWidth;
+      const height = window.visualViewport?.height ?? window.innerHeight;
+      stageRef.current?.width(width);
+      stageRef.current?.height(height);
     };
     window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
+    window.visualViewport?.addEventListener('resize', handleResize);
+    return () => {
+      window.removeEventListener('resize', handleResize);
+      window.visualViewport?.removeEventListener('resize', handleResize);
+    };
   }, []);
 
   // Placing text with the Text tool is a single click: create it with
@@ -318,8 +324,13 @@ function CollageWorkspace() {
       )}
       {objects.length === 0 && (
         <div className="empty-state">
-          <p>Drop images here, paste from clipboard, or click upload</p>
-          <p className="shortcut-hint">V = Select &middot; H = Pan &middot; Space = Hold to pan &middot; Scroll = Zoom</p>
+          <p>Drop images here, paste from clipboard, or upload</p>
+          <p className="shortcut-hint shortcut-hint-desktop">
+            V Select &middot; H Pan &middot; Space Hold to pan &middot; Scroll Zoom
+          </p>
+          <p className="shortcut-hint shortcut-hint-touch">
+            Tap upload to add images &middot; Two fingers to pan &amp; pinch to zoom
+          </p>
         </div>
       )}
     </div>

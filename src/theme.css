@@ -1,68 +1,80 @@
 /*
  * MR. COLLAGE — Theme
- * Styled after mr-prototype.vercel.app: a dark, noise-textured toolbar,
- * flat white chip controls, and a bold orange gradient accent.
- * Edit these variables to restyle the toolbar and UI.
+ * Crisp architectural monochrome: flat neutral surfaces, 1px hairline rules,
+ * zero border radii, and WCAG AAA/AA high-contrast ink highlights.
  */
 
 :root {
   /* ── Canvas ── */
   --canvas-bg: #ffffff;
 
+  /* ── Surfaces ── */
+  --surface-primary: #f4f4f2;
+  --surface-secondary: #ffffff;
+  --surface-subtle: #eaeae7;
+  --surface-hover: #e5e5e1;
+  --surface-active: #d9d9d4;
+
+  /* ── Borders ── */
+  --border-subtle: #d4d4cf;
+  --border-strong: #171717;
+
+  /* ── Ink ── */
+  --ink-primary: #171717;
+  --ink-secondary: #4a4a47;
+  --ink-muted: #666661;
+
   /* ── Toolbar ── */
-  --toolbar-bg: linear-gradient(140deg, rgba(20, 20, 20, 0.95), rgba(90, 90, 90, 0.9)),
-    url("data:image/svg+xml,%3Csvg viewBox='0 0 285 285' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.43' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
-  --toolbar-border: rgba(255, 255, 255, 0.22);
-  --toolbar-height: 52px;
-  --toolbar-text: #ffffff;
-  --toolbar-muted: rgba(255, 255, 255, 0.65);
+  --toolbar-bg: var(--surface-primary);
+  --toolbar-context-bg: var(--surface-secondary);
+  --toolbar-border: var(--border-subtle);
+  --toolbar-height: 44px;
+  --toolbar-text: var(--ink-primary);
+  --toolbar-muted: var(--ink-secondary);
   --toolbar-font-size: 12px;
   --toolbar-gap: 6px;
-  --toolbar-font: -apple-system, 'system-ui', 'Segoe UI', Roboto, Oxygen-Sans, Ubuntu, Cantarell,
-    'Helvetica Neue', sans-serif;
+  --toolbar-font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
 
   /* ── Buttons ── */
   --btn-size: 28px;
-  --btn-radius: 5px;
+  --btn-radius: 0px;
   --btn-bg: transparent;
-  --btn-hover: rgba(255, 255, 255, 0.10);
-  --btn-active: rgba(255, 255, 255, 0.18);
+  --btn-hover: var(--surface-hover);
+  --btn-active: var(--surface-active);
   --btn-border: transparent;
-  --btn-text: rgba(255, 255, 255, 0.78);
-  --btn-bevel-light: transparent;
-  --btn-bevel-dark: transparent;
+  --btn-text: var(--ink-primary);
 
   /* ── Popup menus ── */
-  /* Popups float over the white canvas, not over the toolbar, so they need a
-     surface of their own — the button tokens above are deliberately
-     transparent so buttons sit flush in the toolbar, and a menu borrowing
-     them ends up as white text on nothing. */
-  --popup-bg: #232323;
-  --popup-border: rgba(255, 255, 255, 0.20);
-  --popup-text: #f2f2f2;
-  --popup-hover: rgba(255, 255, 255, 0.14);
-  --popup-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+  --popup-bg: #ffffff;
+  --popup-border: var(--border-strong);
+  --popup-text: var(--ink-primary);
+  --popup-hover: var(--surface-subtle);
+  --popup-shadow: 2px 2px 0 rgba(23, 23, 23, 0.14);
 
-  /* ── Accent / Danger ── */
-  --accent: linear-gradient(305deg, #ff9810, #ff4410);
-  --accent-hover: linear-gradient(305deg, #ffaa33, #ff5c26);
+  /* ── Neutral Accent / Focus / Danger ── */
+  --accent: #171717;
+  --accent-hover: #333330;
   --accent-text: #ffffff;
-  --accent-border: #ff4410;
-  --danger: #dc2626;
-  --danger-hover: #b91c1c;
+  --accent-border: #171717;
+  --focus-ring: #171717;
+
+  --danger: #b91c1c;
+  --danger-bg: #fef2f2;
+  --danger-hover: #991b1b;
   --danger-text: #ffffff;
-  --danger-border: #dc2626;
+  --danger-border: #b91c1c;
 
   /* ── Print warnings ── */
-  --warning-text: #ffc24a;
-  --warning-strong-text: #ff8a7a;
-  --warning-bg: rgba(255, 194, 74, 0.12);
-  --warning-border: rgba(255, 194, 74, 0.45);
+  --warning-text: #78350f;
+  --warning-strong-text: #991b1b;
+  --warning-bg: #fef3c7;
+  --warning-strong-bg: #fee2e2;
+  --warning-border: #b45309;
 
-  /* ── Mask drawing ── */
-  --mask-hint-color: rgba(255, 255, 255, 0.68);
-  --mask-preview-stroke: #ff4410;
+  /* ── Hints & Empty state ── */
+  --mask-hint-color: var(--ink-secondary);
+  --empty-state-color: var(--ink-muted);
 
-  /* ── Empty state ── */
-  --empty-state-color: #a1a1aa;
+  /* ── Dialog shadows ── */
+  --dialog-shadow: 4px 4px 0 rgba(23, 23, 23, 0.16);
 }

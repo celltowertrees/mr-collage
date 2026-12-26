@@ -10,8 +10,8 @@ const SAFE_UNITS = CARD_SAFE_MARGIN_IN * CARD_UNITS_PER_INCH;
 
 // Guide lines keep a constant on-screen width whatever the zoom.
 const TRIM_STYLE = { stroke: '#37474F', strokeWidth: 1.5, strokeScaleEnabled: false };
-// Matches the Transformer's selection blue, which cards don't get.
-const SELECTED_COLOR = '#2196F3';
+// Matches the Transformer's neutral ink selection stroke.
+const SELECTED_COLOR = '#171717';
 const BLEED_STYLE = { stroke: '#E53935', strokeWidth: 1, dash: [6, 4], strokeScaleEnabled: false, listening: false };
 const SAFE_STYLE = { stroke: '#00ACC1', strokeWidth: 1, dash: [3, 4], strokeScaleEnabled: false, listening: false };
 const LABEL_FONT_PX = 12;
