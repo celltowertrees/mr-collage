@@ -43,7 +43,7 @@ test.beforeEach(async ({ page }) => {
 test.describe('Legible Toolbar Popup Menus', () => {
   test('the 3D shape menu is drawn on an opaque, readable panel', async ({ page }) => {
     await page.getByTitle('Add 3D Object').click();
-    const popup = page.locator('.blend-mode-popup');
+    const popup = page.getByRole('menu');
     await expect(popup).toBeVisible();
 
     // Every shape really is in the menu — the bug was never a missing list.
@@ -59,7 +59,7 @@ test.describe('Legible Toolbar Popup Menus', () => {
     await addCube(page);
 
     await page.getByTitle('Blend Mode').click();
-    let popup = page.locator('.blend-mode-popup');
+    let popup = page.getByRole('menu');
     await expect(popup).toBeVisible();
     let seen = await legibility(popup);
     expect(seen.alpha).toBeGreaterThanOrEqual(0.9);
@@ -67,7 +67,7 @@ test.describe('Legible Toolbar Popup Menus', () => {
     await page.getByTitle('Blend Mode').click();
 
     await page.getByTitle('Texture').click();
-    popup = page.locator('.blend-mode-popup');
+    popup = page.getByRole('menu');
     await expect(popup).toBeVisible();
     seen = await legibility(popup);
     expect(seen.alpha).toBeGreaterThanOrEqual(0.9);

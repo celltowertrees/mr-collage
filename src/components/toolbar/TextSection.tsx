@@ -4,8 +4,7 @@ import { GOOGLE_FONTS, fontWeightFor, loadGoogleFontFace } from '../../utils/goo
 import { canvasMeasure, clearMeasureCache, drawWordArt, layoutWordArt } from '../../utils/wordArt';
 import { WORDART_PRESETS, applyWordArtPreset, type WordArtPreset } from '../../utils/wordArtPresets';
 import { BoldIcon, ItalicIcon, UnderlineIcon } from '../ToolbarIcons';
-import { SliderField, ToolButton } from './primitives';
-import { usePopupMenu } from './usePopupMenu';
+import { PopupMenu, PopupMenuItem, SliderField, ToolButton } from './primitives';
 import type { UpdateObject } from './types';
 
 const WARP_LABELS: Record<WarpShape, string> = {
@@ -116,81 +115,62 @@ function PresetThumbnail({ preset }: { preset: WordArtPreset }) {
 // The WordArt gallery button and its popup. Used on a selected text, and on
 // its own while the Text tool is out, to style the next text placed.
 export function WordArtStylesButton({ onPick }: { onPick: (preset: WordArtPreset) => void }) {
-  const menu = usePopupMenu();
   return (
-    <div className="blend-mode-field">
-      <ToolButton
-        ref={menu.buttonRef}
-        onClick={menu.toggle}
-        title="WordArt Styles"
-        active={!!menu.pos}
-        className="export-btn"
-      >
-        WordArt
-      </ToolButton>
-      {menu.pos && (
-        <div
-          ref={menu.menuRef}
-          className="blend-mode-popup wordart-gallery"
-          role="menu"
-          style={{ top: menu.pos.top, left: menu.pos.left }}
-        >
-          {WORDART_PRESETS.map((preset) => (
-            <button
-              key={preset.id}
-              role="menuitem"
-              className="wordart-option"
-              title={preset.name}
-              onClick={() => {
-                onPick(preset);
-                menu.close();
-              }}
-            >
-              <PresetThumbnail preset={preset} />
-              <span>{preset.name}</span>
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
+    <PopupMenu title="WordArt Styles" trigger="WordArt" triggerVariant="pill" popupClassName="wordart-gallery">
+      {(close) =>
+        WORDART_PRESETS.map((preset) => (
+          <button
+            key={preset.id}
+            role="menuitem"
+            className="wordart-option"
+            title={preset.name}
+            onClick={() => {
+              onPick(preset);
+              close();
+            }}
+          >
+            <PresetThumbnail preset={preset} />
+            <span>{preset.name}</span>
+          </button>
+        ))
+      }
+    </PopupMenu>
   );
 }
 
 function WarpButton({ text, onChange }: { text: CollageText; onChange: (changes: Partial<CollageText>) => void }) {
-  const menu = usePopupMenu();
   const current = text.warp?.shape ?? 'none';
   return (
-    <div className="blend-mode-field">
-      <ToolButton ref={menu.buttonRef} onClick={menu.toggle} title="Warp" active={!!menu.pos} className="export-btn">
-        <WarpIcon shape={current} />
-        {current === 'none' ? 'Warp' : WARP_LABELS[current]}
-      </ToolButton>
-      {menu.pos && (
-        <div
-          ref={menu.menuRef}
-          className="blend-mode-popup warp-menu"
-          role="menu"
-          style={{ top: menu.pos.top, left: menu.pos.left }}
-        >
-          {(['none', ...WARP_SHAPES] as const).map((shape) => (
-            <button
-              key={shape}
-              role="menuitem"
-              className={`blend-mode-option warp-option ${current === shape ? 'active' : ''}`}
-              onClick={() => {
-                onChange({
-                  warp: shape === 'none' ? undefined : { shape, amount: text.warp?.amount ?? 50 },
-                });
-                menu.close();
-              }}
-            >
-              <WarpIcon shape={shape} />
-              {shape === 'none' ? 'None' : WARP_LABELS[shape]}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
+    <PopupMenu
+      title="Warp"
+      triggerVariant="pill"
+      popupClassName="warp-menu"
+      trigger={
+        <>
+          <WarpIcon shape={current} />
+          {current === 'none' ? 'Warp' : WARP_LABELS[current]}
+        </>
+      }
+    >
+      {(close) =>
+        (['none', ...WARP_SHAPES] as const).map((shape) => (
+          <PopupMenuItem
+            key={shape}
+            active={current === shape}
+            className="warp-option"
+            onClick={() => {
+              onChange({
+                warp: shape === 'none' ? undefined : { shape, amount: text.warp?.amount ?? 50 },
+              });
+              close();
+            }}
+          >
+            <WarpIcon shape={shape} />
+            {shape === 'none' ? 'None' : WARP_LABELS[shape]}
+          </PopupMenuItem>
+        ))
+      }
+    </PopupMenu>
   );
 }
 
@@ -266,7 +246,7 @@ export function TextSection({ text, onUpdate }: { text: CollageText; onUpdate: U
           })
         }
         title="Gradient Fill"
-        className="export-btn"
+        variant="pill"
       >
         Gradient
       </ToolButton>
@@ -304,7 +284,7 @@ export function TextSection({ text, onUpdate }: { text: CollageText; onUpdate: U
           })
         }
         title="Outline"
-        className="export-btn"
+        variant="pill"
       >
         Outline
       </ToolButton>
@@ -342,7 +322,7 @@ export function TextSection({ text, onUpdate }: { text: CollageText; onUpdate: U
           })
         }
         title="3D Extrusion"
-        className="export-btn"
+        variant="pill"
       >
         3D
       </ToolButton>

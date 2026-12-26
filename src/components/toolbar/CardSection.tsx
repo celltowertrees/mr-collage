@@ -30,10 +30,10 @@ export function CardSection({ card, side, onAddBack, onUpdate, onExport, onDelet
 
   return (
     <div className="toolbar-section">
-      <ToolButton active={!portrait} onClick={() => setPortrait(false)} title="Landscape" className="export-btn">
+      <ToolButton active={!portrait} onClick={() => setPortrait(false)} title="Landscape" variant="pill">
         Landscape
       </ToolButton>
-      <ToolButton active={portrait} onClick={() => setPortrait(true)} title="Portrait" className="export-btn">
+      <ToolButton active={portrait} onClick={() => setPortrait(true)} title="Portrait" variant="pill">
         Portrait
       </ToolButton>
       <label className="toolbar-field" title="Add 1/8 in on every side for a print shop to trim off">
@@ -45,7 +45,7 @@ export function CardSection({ card, side, onAddBack, onUpdate, onExport, onDelet
         <span>Include Bleed</span>
       </label>
       {side === null && (
-        <ToolButton onClick={() => onAddBack(card.id)} title="Add Back" className="export-btn">
+        <ToolButton onClick={() => onAddBack(card.id)} title="Add Back" variant="pill">
           Add Back
         </ToolButton>
       )}
@@ -84,7 +84,7 @@ export function CardSection({ card, side, onAddBack, onUpdate, onExport, onDelet
           ⚠ {lowRes.length} {lowRes.length === 1 ? 'image prints' : 'images print'} soft · {Math.round(lowRes[0].dpi)}dpi
         </button>
       )}
-      <ToolButton onClick={() => onExport(card.id)} title="Export Card" className="export-btn">
+      <ToolButton onClick={() => onExport(card.id)} title="Export Card" variant="pill">
         {side ? 'Export Front & Back' : 'Export Card'}
       </ToolButton>
       <ToolButton onClick={() => onDelete(card.id)} title="Delete" danger>

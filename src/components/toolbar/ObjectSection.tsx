@@ -2,8 +2,7 @@ import { BLEND_MODES, BlendMode, CollageObject, ObjectChanges } from '../../type
 import {
   BringToFrontIcon, SendToBackIcon, DuplicateIcon, DeleteIcon, FlipHorizontalIcon, FlipVerticalIcon,
 } from '../ToolbarIcons';
-import { SliderField, ToolButton } from './primitives';
-import { usePopupMenu } from './usePopupMenu';
+import { PopupMenu, PopupMenuItem, SliderField, ToolButton } from './primitives';
 import type { UpdateObject } from './types';
 
 function formatBlendModeLabel(mode: BlendMode): string {
@@ -25,7 +24,6 @@ interface Props {
 // What every kind of object has: opacity, rotation, blend mode, stacking,
 // duplicate/delete, and flipping.
 export function ObjectSection({ obj, onUpdate, onBringToFront, onSendToBack, onDuplicate, onDelete }: Props) {
-  const blendMenu = usePopupMenu();
   const update = (changes: ObjectChanges, options?: { coalesce?: boolean }) => onUpdate(obj.id, changes, options);
 
   return (
@@ -50,39 +48,26 @@ export function ObjectSection({ obj, onUpdate, onBringToFront, onSendToBack, onD
         onChange={(value) => update({ rotation: value }, { coalesce: true })}
       />
 
-      <div className="blend-mode-field">
-        <ToolButton
-          ref={blendMenu.buttonRef}
-          onClick={blendMenu.toggle}
-          title="Blend Mode"
-          active={!!blendMenu.pos}
-          className="export-btn"
-        >
-          {formatBlendModeLabel(obj.blendMode ?? 'normal')}
-        </ToolButton>
-        {blendMenu.pos && (
-          <div
-            ref={blendMenu.menuRef}
-            className="blend-mode-popup"
-            role="menu"
-            style={{ top: blendMenu.pos.top, left: blendMenu.pos.left }}
-          >
-            {BLEND_MODES.map((mode) => (
-              <button
-                key={mode}
-                role="menuitem"
-                className={`blend-mode-option ${(obj.blendMode ?? 'normal') === mode ? 'active' : ''}`}
-                onClick={() => {
-                  update({ blendMode: mode === 'normal' ? undefined : mode });
-                  blendMenu.close();
-                }}
-              >
-                {formatBlendModeLabel(mode)}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+      <PopupMenu
+        title="Blend Mode"
+        trigger={formatBlendModeLabel(obj.blendMode ?? 'normal')}
+        triggerVariant="pill"
+      >
+        {(close) =>
+          BLEND_MODES.map((mode) => (
+            <PopupMenuItem
+              key={mode}
+              active={(obj.blendMode ?? 'normal') === mode}
+              onClick={() => {
+                update({ blendMode: mode === 'normal' ? undefined : mode });
+                close();
+              }}
+            >
+              {formatBlendModeLabel(mode)}
+            </PopupMenuItem>
+          ))
+        }
+      </PopupMenu>
 
       <div className="toolbar-divider" />
 

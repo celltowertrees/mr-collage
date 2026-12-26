@@ -11,8 +11,7 @@ import {
 } from '../../types';
 import { fileToTextureDataURL } from '../../utils/textureImage';
 import { Rotate3DIcon, LightIcon } from '../ToolbarIcons';
-import { SliderField, ToolButton } from './primitives';
-import { usePopupMenu } from './usePopupMenu';
+import { PopupMenu, PopupMenuItem, SliderField, ToolButton, type PopupMenuHandle } from './primitives';
 import type { UpdateObject } from './types';
 
 const TEXTURE_LABELS: Record<TexturePreset | 'none' | 'image', string> = {
@@ -36,7 +35,7 @@ interface Props {
 // A 3D object's own controls: orbiting, the directional light, and its
 // surface (colour, texture, metalness, roughness).
 export function Model3DSection({ model, tool, onToolChange, onUpdate }: Props) {
-  const textureMenu = usePopupMenu();
+  const textureMenuRef = useRef<PopupMenuHandle>(null);
   const textureFileRef = useRef<HTMLInputElement>(null);
   const [textureError, setTextureError] = useState<string | null>(null);
 
@@ -54,7 +53,7 @@ export function Model3DSection({ model, tool, onToolChange, onUpdate }: Props) {
   // coalescing into whatever slider was last touched.
   const setTexture = (texture: Model3DTexture | undefined) => {
     onUpdate(model.id, { material: { ...model.material, texture } });
-    textureMenu.close();
+    textureMenuRef.current?.close();
   };
 
   const handleTextureFile = async (file: File | undefined) => {
@@ -65,7 +64,7 @@ export function Model3DSection({ model, tool, onToolChange, onUpdate }: Props) {
       setTexture({ source: 'image', src, repeat: model.material.texture?.repeat ?? 1 });
     } catch (err) {
       setTextureError(err instanceof Error ? err.message : 'Could not load that texture.');
-      textureMenu.close();
+      textureMenuRef.current?.close();
     }
   };
 
@@ -82,7 +81,7 @@ export function Model3DSection({ model, tool, onToolChange, onUpdate }: Props) {
         <ToolButton
           onClick={() => onUpdate(model.id, { rotation3D: { ...DEFAULT_ROTATION_3D } })}
           title="Reset 3D Rotation"
-          className="export-btn"
+          variant="pill"
         >
           Reset
         </ToolButton>
@@ -151,44 +150,33 @@ export function Model3DSection({ model, tool, onToolChange, onUpdate }: Props) {
           />
         </label>
 
-        <div className="blend-mode-field">
-          <ToolButton
-            ref={textureMenu.buttonRef}
-            onClick={textureMenu.toggle}
-            title="Texture"
-            active={!!textureMenu.pos}
-            className="export-btn"
-          >
-            {TEXTURE_LABELS[model.material.texture?.source === 'preset'
-              ? model.material.texture.preset
-              : model.material.texture
-                ? 'image'
-                : 'none']}
-          </ToolButton>
-          {textureMenu.pos && (
-            <div
-              ref={textureMenu.menuRef}
-              className="blend-mode-popup shape-picker-popup"
-              role="menu"
-              style={{ top: textureMenu.pos.top, left: textureMenu.pos.left }}
-            >
-              <button
-                role="menuitem"
-                className={`blend-mode-option ${model.material.texture ? '' : 'active'}`}
-                onClick={() => setTexture(undefined)}
-              >
+        <PopupMenu
+          ref={textureMenuRef}
+          title="Texture"
+          triggerVariant="pill"
+          popupClassName="toolbar-menu-compact"
+          trigger={
+            TEXTURE_LABELS[
+              model.material.texture?.source === 'preset'
+                ? model.material.texture.preset
+                : model.material.texture
+                  ? 'image'
+                  : 'none'
+            ]
+          }
+        >
+          {() => (
+            <>
+              <PopupMenuItem active={!model.material.texture} onClick={() => setTexture(undefined)}>
                 None
-              </button>
+              </PopupMenuItem>
               {TEXTURE_PRESETS.map((preset) => (
-                <button
+                <PopupMenuItem
                   key={preset}
-                  role="menuitem"
-                  className={`blend-mode-option ${
+                  active={
                     model.material.texture?.source === 'preset' &&
                     model.material.texture.preset === preset
-                      ? 'active'
-                      : ''
-                  }`}
+                  }
                   onClick={() =>
                     setTexture({
                       source: 'preset',
@@ -198,20 +186,17 @@ export function Model3DSection({ model, tool, onToolChange, onUpdate }: Props) {
                   }
                 >
                   {TEXTURE_LABELS[preset]}
-                </button>
+                </PopupMenuItem>
               ))}
-              <button
-                role="menuitem"
-                className={`blend-mode-option ${
-                  model.material.texture?.source === 'image' ? 'active' : ''
-                }`}
+              <PopupMenuItem
+                active={model.material.texture?.source === 'image'}
                 onClick={() => textureFileRef.current?.click()}
               >
                 Upload Image…
-              </button>
-            </div>
+              </PopupMenuItem>
+            </>
           )}
-        </div>
+        </PopupMenu>
 
         <input
           ref={textureFileRef}
