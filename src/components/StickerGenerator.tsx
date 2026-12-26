@@ -206,7 +206,7 @@ export function StickerGenerator({ onAddSticker, onClose, initial }: StickerGene
               <span className="sticker-hint">⌘↵ to generate</span>
             )}
             <button type="submit" className="sticker-generate-btn" disabled={loading}>
-              {loading ? <span className="sticker-spinner" /> : initial ? '✦ Regenerate' : '✦ Generate'}
+              {loading ? <span className="sticker-spinner" /> : initial ? 'Regenerate' : 'Generate'}
             </button>
           </div>
         </form>

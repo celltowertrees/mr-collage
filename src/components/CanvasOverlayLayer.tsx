@@ -10,46 +10,45 @@ import type { WordArtLayout } from '../utils/wordArt';
 import type { ObjectNodeProps } from '../hooks/useObjectNode';
 
 const BG_RECT_PREVIEW_STYLE = {
-  fill: 'rgba(255, 100, 20, 0.08)',
-  stroke: 'rgba(255, 100, 20, 0.85)',
-  strokeWidth: 2,
+  fill: 'rgba(23, 23, 23, 0.06)',
+  stroke: 'rgba(23, 23, 23, 0.85)',
+  strokeWidth: 1.5,
   dash: [6, 4],
   listening: false,
 };
 
 const CROP_PREVIEW_STYLE = {
-  stroke: '#4CAF50',
-  strokeWidth: 2,
+  stroke: '#171717',
+  strokeWidth: 1.5,
   dash: [6, 4],
   listening: false,
 };
 
 const PREVIEW_STYLE = {
-  stroke: '#2196F3',
-  strokeWidth: 2,
+  stroke: '#171717',
+  strokeWidth: 1.5,
   dash: [6, 4],
   listening: false,
 };
 
 const BG_LOADING_STYLE = {
-  fill: 'rgba(255, 100, 20, 0.07)',
-  stroke: 'rgba(255, 100, 20, 0.7)',
-  strokeWidth: 2,
+  fill: 'rgba(23, 23, 23, 0.06)',
+  stroke: 'rgba(23, 23, 23, 0.7)',
+  strokeWidth: 1.5,
   dash: [6, 4],
-  cornerRadius: 4,
   listening: false,
 };
 
 const MARQUEE_STYLE = {
-  fill: 'rgba(33, 150, 243, 0.1)',
-  stroke: '#2196F3',
+  fill: 'rgba(23, 23, 23, 0.07)',
+  stroke: '#171717',
   strokeWidth: 1,
   listening: false,
 };
 
 const GRADIENT_LINE_STYLE = {
-  stroke: '#9C27B0',
-  strokeWidth: 2,
+  stroke: '#171717',
+  strokeWidth: 1.5,
   dash: [6, 4],
   listening: false,
 };
@@ -129,7 +128,7 @@ export function CanvasOverlayLayer({
     if (!bgLoadingRect || !node) return;
     const anim = new Konva.Animation((frame) => {
       const phase = ((frame?.time ?? 0) / 1400) * 2 * Math.PI;
-      node.fill(`rgba(255, 100, 20, ${0.07 + 0.035 * (1 - Math.cos(phase))})`);
+      node.fill(`rgba(23, 23, 23, ${0.05 + 0.04 * (1 - Math.cos(phase))})`);
     }, node.getLayer());
     anim.start();
     return () => {
@@ -163,6 +162,12 @@ export function CanvasOverlayLayer({
       ))}
       <Transformer
         ref={trRef}
+        borderStroke="#171717"
+        borderStrokeWidth={1}
+        anchorStroke="#171717"
+        anchorFill="#ffffff"
+        anchorStrokeWidth={1}
+        anchorCornerRadius={0}
         padding={selectionHasText ? 8 : 0}
         rotateEnabled={!isMaskTool && !isCropTool && !isRotate3DTool}
         enabledAnchors={
@@ -225,8 +230,8 @@ export function CanvasOverlayLayer({
             y={gradientHandles.start.y}
             radius={GRADIENT_HANDLE_RADIUS}
             fill="#ffffff"
-            stroke="#9C27B0"
-            strokeWidth={2}
+            stroke="#171717"
+            strokeWidth={1.5}
             draggable
             onDragEnd={(e) => onGradientHandleDrag('start', { x: e.target.x(), y: e.target.y() })}
           />
@@ -235,9 +240,9 @@ export function CanvasOverlayLayer({
             x={gradientHandles.end.x}
             y={gradientHandles.end.y}
             radius={GRADIENT_HANDLE_RADIUS}
-            fill="#9C27B0"
+            fill="#171717"
             stroke="#ffffff"
-            strokeWidth={2}
+            strokeWidth={1.5}
             draggable
             onDragEnd={(e) => onGradientHandleDrag('end', { x: e.target.x(), y: e.target.y() })}
           />

@@ -1,7 +1,7 @@
 import { isArtworkObject } from '../types';
 import type { VisionDetail } from '../services/openai';
 import { useCollageState } from '../context/useCollageContext';
-import { ToolsSection } from './toolbar/ToolsSection';
+import { BgRectOptionsSection, ToolsSection } from './toolbar/ToolsSection';
 import { ObjectSection } from './toolbar/ObjectSection';
 import { TextSection, WordArtStylesButton } from './toolbar/TextSection';
 import type { WordArtPreset } from '../utils/wordArtPresets';
@@ -44,63 +44,79 @@ export function Toolbar(props: ToolbarProps) {
   const card = selected?.kind === 'card' ? selected : null;
   const imageDpi = image && lowResOnAnyCard(image, objects) ? imagePrintDpi(image) : null;
 
+  const showBgOptions = tool === 'bg-rect';
+  const showTextToolOptions = tool === 'text' && !text;
+  const showCardContext = card !== null && tool !== 'pan';
+  const showArtworkContext = artwork !== null && tool !== 'pan';
+  const hasContext = showBgOptions || showTextToolOptions || showCardContext || showArtworkContext;
+
   return (
     <div className="toolbar">
-      <div className="toolbar-title">Mr. Collage</div>
-      <ToolsSection
-        visionDetail={props.visionDetail}
-        onVisionDetailChange={props.onVisionDetailChange}
-        onUpload={props.onUpload}
-        onOpenStickerGenerator={props.onOpenStickerGenerator}
-      />
+      <div className="toolbar-primary">
+        <div className="toolbar-title">Mr. Collage</div>
+        <ToolsSection
+          onUpload={props.onUpload}
+          onOpenStickerGenerator={props.onOpenStickerGenerator}
+        />
+        <ExportSection
+          onImportJSON={props.onImportJSON}
+          onExportJPEG={props.onExportJPEG}
+          onExportJSON={props.onExportJSON}
+          onExportHTML={props.onExportHTML}
+          onExportPNGs={props.onExportPNGs}
+          onExportCards={() => props.onExportCards()}
+        />
+      </div>
 
-      {tool === 'text' && !text && (
-        <div className="toolbar-section">
-          <WordArtStylesButton onPick={props.onPickNextTextStyle} />
-          <span className="toolbar-value">
-            {props.nextTextStyleName ? `Next text: ${props.nextTextStyleName}` : 'Click the canvas to add text'}
-          </span>
-        </div>
-      )}
+      {hasContext && (
+        <div className="toolbar-context">
+          {showBgOptions && (
+            <BgRectOptionsSection
+              visionDetail={props.visionDetail}
+              onVisionDetailChange={props.onVisionDetailChange}
+            />
+          )}
 
-      {card && tool !== 'pan' && <CardSection card={card} onExport={(id) => props.onExportCards([id])} />}
-
-      {artwork && tool !== 'pan' && (
-        <>
-          <ObjectSection obj={artwork} />
-          {imageDpi !== null && (
+          {showTextToolOptions && (
             <div className="toolbar-section">
-              <span
-                className={`print-warning${imageDpi < PRINT_DPI_VERY_LOW ? ' very-low' : ''}`}
-                title={`Below ${PRINT_DPI_LOW}dpi this image will look soft on the printed card. Shrink it, or use a larger original.`}
-              >
-                ⚠ Prints at {Math.round(imageDpi)}dpi
+              <WordArtStylesButton onPick={props.onPickNextTextStyle} />
+              <span className="mask-hint">
+                {props.nextTextStyleName ? `Next text: ${props.nextTextStyleName}` : 'Click canvas to place text'}
               </span>
             </div>
           )}
-          {text && <TextSection text={text} />}
-          {model && <Model3DSection model={model} />}
-          <MaskSection obj={artwork} />
-          {image && (
-            <CropSection
-              hasPendingCrop={props.hasPendingCrop}
-              onApplyCrop={props.onApplyCrop}
-              onCancelCrop={props.onCancelCrop}
-            />
-          )}
-          <ShadowSection obj={artwork} />
-          {image && <VignetteSection image={image} />}
-        </>
-      )}
 
-      <ExportSection
-        onImportJSON={props.onImportJSON}
-        onExportJPEG={props.onExportJPEG}
-        onExportJSON={props.onExportJSON}
-        onExportHTML={props.onExportHTML}
-        onExportPNGs={props.onExportPNGs}
-        onExportCards={() => props.onExportCards()}
-      />
+          {showCardContext && <CardSection card={card} onExport={(id) => props.onExportCards([id])} />}
+
+          {showArtworkContext && (
+            <>
+              <ObjectSection obj={artwork} />
+              {imageDpi !== null && (
+                <div className="toolbar-section">
+                  <span
+                    className={`print-warning${imageDpi < PRINT_DPI_VERY_LOW ? ' very-low' : ''}`}
+                    title={`Below ${PRINT_DPI_LOW}dpi this image will look soft on the printed card. Shrink it, or use a larger original.`}
+                  >
+                    ⚠ Prints at {Math.round(imageDpi)}dpi
+                  </span>
+                </div>
+              )}
+              {text && <TextSection text={text} />}
+              {model && <Model3DSection model={model} />}
+              <MaskSection obj={artwork} />
+              {image && (
+                <CropSection
+                  hasPendingCrop={props.hasPendingCrop}
+                  onApplyCrop={props.onApplyCrop}
+                  onCancelCrop={props.onCancelCrop}
+                />
+              )}
+              <ShadowSection obj={artwork} />
+              {image && <VignetteSection image={image} />}
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }

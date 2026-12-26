@@ -4,18 +4,22 @@
   margin: 0;
   padding: 0;
   box-sizing: border-box;
+  border-radius: 0;
 }
 
 body {
   overflow: hidden;
   background: var(--canvas-bg);
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  color: var(--ink-primary);
+  font-family: var(--toolbar-font);
+  -webkit-font-smoothing: antialiased;
+  overscroll-behavior: none;
 }
 
 /* Scrollbars */
 ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 6px;
+  height: 6px;
 }
 
 ::-webkit-scrollbar-track {
@@ -23,26 +27,29 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #d4d4d8;
-  border-radius: 6px;
+  background: var(--border-subtle);
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #a1a1aa;
+  background: var(--ink-muted);
 }
 
 .app {
   width: 100vw;
-  height: 100vh;
+  height: 100dvh;
   position: relative;
+  overflow: hidden;
 }
 
 .canvas-container {
   width: 100%;
   height: 100%;
   position: absolute;
-  top: 0;
-  left: 0;
+  inset: 0;
+  touch-action: none;
+  overscroll-behavior: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 /* Empty state */
@@ -51,6 +58,7 @@ body {
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
+  width: min(360px, calc(100vw - 48px));
   text-align: center;
   color: var(--empty-state-color);
   font-family: var(--toolbar-font);
@@ -59,13 +67,29 @@ body {
 }
 
 .empty-state p {
-  font-size: 16px;
-  margin-bottom: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  margin-bottom: 6px;
 }
 
 .shortcut-hint {
-  font-size: 12px !important;
-  opacity: 0.6;
+  font-size: 11px !important;
+  color: var(--ink-muted);
+  letter-spacing: 0.01em;
+}
+
+.shortcut-hint-touch {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .shortcut-hint-desktop {
+    display: none;
+  }
+
+  .shortcut-hint-touch {
+    display: block;
+  }
 }
 
 /* The keyboard target for on-canvas text editing. Invisible: the letters and
@@ -92,19 +116,25 @@ body {
 .regenerate-btn {
   position: absolute;
   transform: translate(-100%, 8px);
-  padding: 4px 10px;
+  padding: 5px 10px;
   border: 1px solid var(--accent-border);
-  border-radius: var(--btn-radius);
   background: var(--accent);
   color: var(--accent-text);
   font-family: var(--toolbar-font);
-  font-size: var(--toolbar-font-size);
+  font-size: 11px;
   font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
   white-space: nowrap;
   cursor: pointer;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  box-shadow: var(--popup-shadow);
 }
 
 .regenerate-btn:hover {
   background: var(--accent-hover);
+}
+
+.regenerate-btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }

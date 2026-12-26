@@ -3,6 +3,7 @@ import Konva from 'konva';
 import { Tool, MaskData, CollageImage } from '../types';
 import { stageToImageLocal, localToStage } from '../utils/geometry';
 import { useStagePointer } from './useStagePointer';
+import type { StagePointerEvent } from './pointerTool';
 
 interface UseMaskDrawerProps {
   tool: Tool;
@@ -30,7 +31,7 @@ export function useMaskDrawer({ tool, targetImage, stageRef, onMaskComplete }: U
   const getStagePointer = useStagePointer(stageRef);
 
   const handleMouseDown = useCallback(
-    (e: Konva.KonvaEventObject<MouseEvent>) => {
+    (e: StagePointerEvent) => {
       if (!targetImage || !isMaskTool) return;
 
       const pt = getStagePointer();

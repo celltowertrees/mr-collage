@@ -1,11 +1,12 @@
 import Konva from 'konva';
 
-// The shape every pointer-driven canvas tool exposes — mask, gradient, crop,
-// background rectangle, 3D orbit, and plain marquee selection. Canvas picks
-// the active tool's handlers once and wires them straight to the stage,
-// rather than re-asking "which tool is this?" in every mouse handler.
+export type StagePointerEvent = Konva.KonvaEventObject<MouseEvent | TouchEvent>;
+
+// Every canvas pointer tool (mask, gradient, crop, background rect, 3D rotate,
+// marquee) implements this shape so Canvas can route stage mouse & touch events
+// through whichever tool is active.
 export interface PointerToolHandlers {
-  handleMouseDown: (e: Konva.KonvaEventObject<MouseEvent>) => void;
-  handleMouseMove: (e: Konva.KonvaEventObject<MouseEvent>) => void;
+  handleMouseDown: (e: StagePointerEvent) => void;
+  handleMouseMove: (e: StagePointerEvent) => void;
   handleMouseUp: () => void;
 }

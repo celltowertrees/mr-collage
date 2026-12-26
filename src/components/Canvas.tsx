@@ -16,7 +16,7 @@ import { useMaskDrawer } from '../hooks/useMaskDrawer';
 import { useGradientMaskDrawer } from '../hooks/useGradientMaskDrawer';
 import { useModel3DRotator } from '../hooks/useModel3DRotator';
 import { useMarqueeSelect } from '../hooks/useMarqueeSelect';
-import type { PointerToolHandlers } from '../hooks/pointerTool';
+import type { PointerToolHandlers, StagePointerEvent } from '../hooks/pointerTool';
 
 export type { ViewportControls };
 
@@ -195,8 +195,8 @@ export function Canvas({
   );
 
   const handleStageClick = useCallback(
-    (e: Konva.KonvaEventObject<MouseEvent>) => {
-      if (e.evt.button !== 0) return;
+    (e: StagePointerEvent) => {
+      if ('button' in e.evt && e.evt.button !== 0) return;
       if (isMaskTool || isCropTool || isBgRectTool) return;
       if (suppressNextClickRef.current) {
         suppressNextClickRef.current = false;
@@ -270,7 +270,15 @@ export function Canvas({
         }}
         onMouseMove={pointerTool.handleMouseMove}
         onMouseUp={pointerTool.handleMouseUp}
+        onTouchStart={(e) => {
+          if (e.evt.touches.length === 1) pointerTool.handleMouseDown(e);
+        }}
+        onTouchMove={(e) => {
+          if (e.evt.touches.length === 1) pointerTool.handleMouseMove(e);
+        }}
+        onTouchEnd={pointerTool.handleMouseUp}
         onDblClick={isMaskTool ? maskDrawer.handleDblClick : undefined}
+        onDblTap={isMaskTool ? maskDrawer.handleDblClick : undefined}
         onWheel={handleWheel}
         onDragStart={(e) => {
           if (e.target === e.target.getStage()) setPanDragging(true);

@@ -10,19 +10,12 @@ import {
 import { PopupMenu, PopupMenuItem, ToolButton } from './primitives';
 
 interface Props {
-  visionDetail: VisionDetail;
-  onVisionDetailChange: (detail: VisionDetail) => void;
   onUpload: () => void;
   onOpenStickerGenerator: () => void;
 }
 
-// Always on screen: the tools, ways to add something, and undo/redo.
-export function ToolsSection({
-  visionDetail,
-  onVisionDetailChange,
-  onUpload,
-  onOpenStickerGenerator,
-}: Props) {
+// Always on screen in the primary bar: tools, insert actions, and undo/redo.
+export function ToolsSection({ onUpload, onOpenStickerGenerator }: Props) {
   const { tool, canUndo, canRedo } = useCollageState();
   const { setTool, addModel3D, addCard, undo, redo } = useCollageActions();
 
@@ -45,27 +38,6 @@ export function ToolsSection({
         >
           <BgGenIcon />
         </ToolButton>
-      )}
-      {tool === 'bg-rect' && (
-        <>
-          <span className="toolbar-field"><span>Detail</span></span>
-          {(['low', 'auto', 'high'] as VisionDetail[]).map((d) => (
-            <ToolButton
-              key={d}
-              active={visionDetail === d}
-              onClick={() => onVisionDetailChange(d)}
-              title={
-                d === 'low'  ? 'Low — fast, cheap, good for mood & color' :
-                d === 'auto' ? 'Auto — OpenAI decides based on image size' :
-                               'High — detailed, slower, more accurate'
-              }
-              variant="pill"
-            >
-              {d.charAt(0).toUpperCase() + d.slice(1)}
-            </ToolButton>
-          ))}
-          <span className="mask-hint">Draw a rectangle over your images</span>
-        </>
       )}
       <div className="toolbar-divider" />
       <ToolButton onClick={onUpload} title="Upload Image">
@@ -123,6 +95,37 @@ export function ToolsSection({
       <ToolButton onClick={redo} disabled={!canRedo} title="Redo (Ctrl+Shift+Z)">
         <RedoIcon />
       </ToolButton>
+    </div>
+  );
+}
+
+// Shown in the contextual bar when Generate Background mode is active.
+export function BgRectOptionsSection({
+  visionDetail,
+  onVisionDetailChange,
+}: {
+  visionDetail: VisionDetail;
+  onVisionDetailChange: (detail: VisionDetail) => void;
+}) {
+  return (
+    <div className="toolbar-section">
+      <span className="toolbar-field"><span>Detail</span></span>
+      {(['low', 'auto', 'high'] as VisionDetail[]).map((d) => (
+        <ToolButton
+          key={d}
+          active={visionDetail === d}
+          onClick={() => onVisionDetailChange(d)}
+          title={
+            d === 'low'  ? 'Low — fast, cheap, good for mood & color' :
+            d === 'auto' ? 'Auto — OpenAI decides based on image size' :
+                           'High — detailed, slower, more accurate'
+          }
+          variant="pill"
+        >
+          {d.charAt(0).toUpperCase() + d.slice(1)}
+        </ToolButton>
+      ))}
+      <span className="mask-hint">Draw a rectangle over your images</span>
     </div>
   );
 }

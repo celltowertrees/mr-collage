@@ -56,7 +56,7 @@ export function RegenerateButton({ targetId, stageRef, onRegenerate }: Props) {
       title="Edit prompt and regenerate"
       aria-label="Regenerate from prompt"
     >
-      ✦ Regenerate
+      Regenerate
     </button>
   );
 }

@@ -3,6 +3,7 @@ import Konva from 'konva';
 import { BaseObject } from '../types';
 import { stageToImageLocal } from '../utils/geometry';
 import { useStagePointer } from './useStagePointer';
+import type { StagePointerEvent } from './pointerTool';
 
 export interface LocalPoint {
   x: number;
@@ -41,7 +42,7 @@ export function useLocalDrag<T extends BaseObject>({
   const getStagePointer = useStagePointer(stageRef);
 
   const handleMouseDown = useCallback(
-    (e: Konva.KonvaEventObject<MouseEvent>) => {
+    (e: StagePointerEvent) => {
       if (!target || !active) return;
       if (canStart && !canStart(target)) return;
       const pt = getStagePointer();

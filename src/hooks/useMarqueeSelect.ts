@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import Konva from 'konva';
 import { CollageObject, isArtworkObject } from '../types';
-import type { PointerToolHandlers } from './pointerTool';
+import type { PointerToolHandlers, StagePointerEvent } from './pointerTool';
 
 type MarqueeRect = { x: number; y: number; width: number; height: number };
 
@@ -33,7 +33,7 @@ export function useMarqueeSelect({
   const [marqueeRect, setMarqueeRect] = useState<MarqueeRect | null>(null);
 
   const handleMouseDown = useCallback(
-    (e: Konva.KonvaEventObject<MouseEvent>) => {
+    (e: StagePointerEvent) => {
       const stage = stageRef.current;
       if (active && stage && e.target === stage) {
         const pointer = stage.getPointerPosition();
