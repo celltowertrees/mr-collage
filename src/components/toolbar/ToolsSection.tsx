@@ -1,6 +1,6 @@
 import { cardSizeText } from '../../utils/card';
 import { CARD_SIZES, CardSizeId, PRIMITIVE_SHAPES, PrimitiveShape, SHAPE_LABELS, Tool } from '../../types';
-import type { VisionDetail } from '../../utils/generateBackground';
+import type { VisionDetail } from '../../services/openai';
 import { loadModelRenderer } from '../../utils/loadModelRenderer';
 import { features } from '../../featureFlags';
 import {

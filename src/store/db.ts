@@ -10,6 +10,22 @@ const IMG_STORE = 'images';
 // fresh connection rather than a handle to the database it just replaced.
 let cached: { factory: IDBFactory; db: Promise<IDBDatabase> } | null = null;
 
+// Tracks the exact blob value last known to be stored in IndexedDB per key,
+// scoped to the active IDBFactory (so tests swapping globalThis.indexedDB get
+// a clean slate). Lets idbSyncBlobs skip unchanged blobs (zero puts on
+// metadata-only saves) while still overwriting keys whose blob actually
+// changed — e.g. replacing a 3D model's uploaded texture on the same model id.
+const syncedByFactory = new WeakMap<IDBFactory, Map<string, string>>();
+
+function syncedBlobsFor(factory: IDBFactory): Map<string, string> {
+  let map = syncedByFactory.get(factory);
+  if (!map) {
+    map = new Map<string, string>();
+    syncedByFactory.set(factory, map);
+  }
+  return map;
+}
+
 function openDB(): Promise<IDBDatabase> {
   if (cached && cached.factory === indexedDB) return cached.db;
   const db = new Promise<IDBDatabase>((resolve, reject) => {
@@ -49,13 +65,20 @@ export async function idbGet(key: string): Promise<string | undefined> {
 export async function idbGetMany(keys: string[]): Promise<Map<string, string | undefined>> {
   const result = new Map<string, string | undefined>();
   if (keys.length === 0) return result;
+  const factory = indexedDB;
+  const synced = syncedBlobsFor(factory);
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(IMG_STORE, 'readonly');
     const store = tx.objectStore(IMG_STORE);
     for (const key of keys) {
       const req = store.get(key);
-      req.onsuccess = () => result.set(key, req.result as string | undefined);
+      req.onsuccess = () => {
+        const val = req.result as string | undefined;
+        result.set(key, val);
+        if (val !== undefined) synced.set(key, val);
+        else synced.delete(key);
+      };
     }
     tx.oncomplete = () => resolve(result);
     tx.onerror = () => reject(tx.error);
@@ -87,21 +110,35 @@ export async function idbAllKeys(): Promise<string[]> {
  * ever serialized into the store when its key is actually missing.
  */
 export async function idbSyncBlobs(blobs: Map<string, string>): Promise<void> {
+  const factory = indexedDB;
+  const synced = syncedBlobsFor(factory);
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(IMG_STORE, 'readwrite');
     const store = tx.objectStore(IMG_STORE);
     const keysReq = store.getAllKeys();
+    const deleted: string[] = [];
+    const written: [string, string][] = [];
     keysReq.onsuccess = () => {
       const existing = new Set(keysReq.result as string[]);
       for (const key of existing) {
-        if (!blobs.has(key)) store.delete(key);
+        if (!blobs.has(key)) {
+          store.delete(key);
+          deleted.push(key);
+        }
       }
       for (const [key, value] of blobs) {
-        if (!existing.has(key)) store.put(value, key);
+        if (!existing.has(key) || synced.get(key) !== value) {
+          store.put(value, key);
+          written.push([key, value]);
+        }
       }
     };
-    tx.oncomplete = () => resolve();
+    tx.oncomplete = () => {
+      for (const key of deleted) synced.delete(key);
+      for (const [key, value] of written) synced.set(key, value);
+      resolve();
+    };
     tx.onerror = () => reject(tx.error);
   });
 }

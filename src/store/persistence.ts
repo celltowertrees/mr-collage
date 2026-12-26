@@ -33,6 +33,13 @@ function blobFor(obj: CollageObject): string | null {
   return null;
 }
 
+function entryNeedsBlob(entry: MetadataEntry): boolean {
+  // Pre-union saves have no `kind` field and were always images.
+  if (entry.kind === 'image' || entry.kind === undefined) return true;
+  if (entry.kind === 'model3d') return entry.material.texture?.source === 'image';
+  return false;
+}
+
 interface StoredState {
   images: MetadataEntry[];
   stagePosition: { x: number; y: number };
@@ -84,16 +91,7 @@ export async function loadState(): Promise<CanvasState | null> {
     const meta = JSON.parse(raw) as StoredState;
     // Every entry that might have a blob — images (including pre-union ones
     // with no `kind`) and textured 3D objects — fetched in one go.
-    const blobs = await idbGetMany(
-      meta.images
-        .filter(
-          (entry) =>
-            entry.kind !== 'text' &&
-            entry.kind !== 'card' &&
-            (entry.kind !== 'model3d' || entry.material.texture?.source === 'image')
-        )
-        .map((entry) => entry.id)
-    );
+    const blobs = await idbGetMany(meta.images.filter(entryNeedsBlob).map((entry) => entry.id));
     const images: CollageObject[] = [];
     for (const entry of meta.images) {
       if (entry.kind === 'text' || entry.kind === 'card') {

@@ -3,15 +3,22 @@ import Konva from 'konva';
 import {
   AI_BACKGROUND_NAME,
   analyzeImages,
+  getSavedOpenAIKey,
   paintBackgroundAround,
   type VisionDetail,
   type BgProgressEvent,
-} from '../utils/generateBackground';
+} from '../services/openai';
 import { fitBackgroundFrame, subjectMask, type BackgroundFrame } from '../utils/backgroundFrame';
+import {
+  canvasToBlob,
+  captureStageRegion,
+  compositeCanvas,
+  decodeImage,
+  withHiddenNodes,
+} from '../utils/stageCapture';
 import { useBgRectDrawer, type BgRect } from './useBgRectDrawer';
 import { CollageImage, CollageObject, Tool } from '../types';
 
-const API_KEY_STORAGE_KEY = 'mr-collage-openai-key';
 const VISION_DETAIL_STORAGE_KEY = 'mr-collage-vision-detail';
 
 interface Options {
@@ -32,21 +39,6 @@ interface Options {
 // Objects filling more of the frame than this leave no canvas worth painting.
 const MAX_COVERED = 0.97;
 
-function toBlob(canvas: HTMLCanvasElement, type: string): Promise<Blob> {
-  return new Promise((resolve, reject) =>
-    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Could not encode the canvas capture.'))), type)
-  );
-}
-
-function loadImage(src: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error('Background image was generated but could not be decoded.'));
-    img.src = src;
-  });
-}
-
 // Renders the objects inside `frame.capture` at exactly the size the image
 // model will answer in, on a transparent canvas. Guides, card paper and any
 // earlier generated background are hidden for the capture: they aren't
@@ -57,29 +49,10 @@ function captureObjects(stage: Konva.Stage, frame: BackgroundFrame, earlierBackg
     ...stage.getLayers().filter((layer) => layer.name() !== 'content'),
     ...stage.find('.card-paper'),
     ...earlierBackgroundIds.flatMap((id) => stage.findOne(`#${id}`) ?? []),
-  ].filter((node) => node.visible());
-
-  const scale = stage.scaleX();
-  let raw: HTMLCanvasElement;
-  hidden.forEach((node) => node.visible(false));
-  try {
-    raw = stage.toCanvas({
-      x: frame.capture.x * scale + stage.x(),
-      y: frame.capture.y * scale + stage.y(),
-      width: frame.capture.width * scale,
-      height: frame.capture.height * scale,
-      pixelRatio: frame.outWidth / (frame.capture.width * scale),
-    });
-  } finally {
-    hidden.forEach((node) => node.visible(true));
-  }
-
-  // toCanvas rounds its own dimensions; the API wants them exact.
-  const exact = document.createElement('canvas');
-  exact.width = frame.outWidth;
-  exact.height = frame.outHeight;
-  exact.getContext('2d')!.drawImage(raw, 0, 0, exact.width, exact.height);
-  return exact;
+  ];
+  return withHiddenNodes(hidden, () =>
+    captureStageRegion(stage, frame.capture, { width: frame.outWidth, height: frame.outHeight })
+  );
 }
 
 // Trims the model's picture down to the part that lies over the drawn
@@ -126,7 +99,7 @@ export function useBackgroundGeneration({ images, tool, setTool, stageRef, addBa
 
   const handleBgRectComplete = useCallback(
     (rect: BgRect) => {
-      const apiKey = localStorage.getItem(API_KEY_STORAGE_KEY)?.trim() ?? '';
+      const apiKey = getSavedOpenAIKey().trim();
       if (!apiKey) {
         setBgError('No OpenAI API key found. Generate a sticker first to save your key, or open the sticker generator to add one.');
         setTool('select');
@@ -175,13 +148,7 @@ export function useBackgroundGeneration({ images, tool, setTool, stageRef, addBa
 
       // Flattened onto white for the models: transparency would come out
       // black in a JPEG, and "white is empty canvas" is what both are told.
-      const flat = document.createElement('canvas');
-      flat.width = objects.width;
-      flat.height = objects.height;
-      const flatCtx = flat.getContext('2d')!;
-      flatCtx.fillStyle = '#ffffff';
-      flatCtx.fillRect(0, 0, flat.width, flat.height);
-      flatCtx.drawImage(objects, 0, 0);
+      const flat = compositeCanvas(objects, objects.width, objects.height, '#ffffff');
       const compositeJpeg = flat.toDataURL('image/jpeg', 0.85);
 
       setTool('select');
@@ -193,8 +160,8 @@ export function useBackgroundGeneration({ images, tool, setTool, stageRef, addBa
 
       Promise.all([
         analyzeImages([compositeJpeg], apiKey, visionDetail, controller.signal, (event) => setBgProgress(event)),
-        toBlob(flat, 'image/png'),
-        toBlob(maskCanvas, 'image/png'),
+        canvasToBlob(flat, 'image/png'),
+        canvasToBlob(maskCanvas, 'image/png'),
       ])
         .then(([visionPrompt, picture, mask]) => {
           setBgAwaiting({ prompt: visionPrompt, rect, minZIndex, frame, picture, mask });
@@ -218,7 +185,7 @@ export function useBackgroundGeneration({ images, tool, setTool, stageRef, addBa
     (editedPrompt: string) => {
       if (!bgAwaiting) return;
       const { rect, minZIndex, frame, picture, mask } = bgAwaiting;
-      const apiKey = localStorage.getItem(API_KEY_STORAGE_KEY)?.trim() ?? '';
+      const apiKey = getSavedOpenAIKey().trim();
 
       setBgAwaiting(null);
 
@@ -234,7 +201,7 @@ export function useBackgroundGeneration({ images, tool, setTool, stageRef, addBa
         signal: controller.signal,
         onProgress: (event) => setBgProgress(event),
       })
-        .then(loadImage)
+        .then((src) => decodeImage(src, 'Background image was generated but could not be decoded.'))
         .then((img) => {
           if (img.naturalWidth === 0 || img.naturalHeight === 0) {
             throw new Error('API returned a blank image. Try editing the prompt and generating again.');

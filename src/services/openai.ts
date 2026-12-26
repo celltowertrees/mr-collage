@@ -1,4 +1,58 @@
-import { IMAGE_MODEL, describeHttpError } from './openaiErrors';
+import {
+  IMAGE_MODEL,
+  IMAGE_TIMEOUT_MS,
+  describeHttpError,
+  describeNetworkError,
+  describeTimeout,
+} from '../utils/openaiErrors';
+
+export const OPENAI_API_KEY_STORAGE_KEY = 'mr-collage-openai-key';
+
+export function getSavedOpenAIKey(): string {
+  return localStorage.getItem(OPENAI_API_KEY_STORAGE_KEY) ?? '';
+}
+
+export function saveOpenAIKey(key: string): void {
+  localStorage.setItem(OPENAI_API_KEY_STORAGE_KEY, key);
+}
+
+export function clearSavedOpenAIKey(): void {
+  localStorage.removeItem(OPENAI_API_KEY_STORAGE_KEY);
+}
+
+// Style presets offered in the sticker dialog. A trailing ", real photograph"
+// tag got drowned out by the sticker instructions that follow it, so the
+// picked style both leads the prompt ("A real photograph of cat smoking a
+// cigar.") and is spelled out — including what it is not — before those
+// instructions.
+export const STICKER_STYLES: Record<string, { lead: string; description: string }> = {
+  'Real Photograph': {
+    lead: 'A real photograph of',
+    description:
+      'Photorealistic, as if shot on a camera, with natural lighting and real-world textures — not an illustration, drawing, painting, or cartoon.',
+  },
+  'Line Drawing': {
+    lead: 'A line drawing of',
+    description: 'Clean black ink line art with no shading, colour fill, or texture — not a photograph or painting.',
+  },
+  'Fine Art Illustration': {
+    lead: 'A fine art illustration of',
+    description:
+      'Painterly, gallery-quality illustration with visible brushwork and rich colour — not a photograph, clip art, or cartoon.',
+  },
+  'Clip Art': {
+    lead: 'A clip art image of',
+    description: 'Flat, simple shapes with bold outlines and solid colours — not a photograph or painting.',
+  },
+};
+
+export function buildStickerPrompt(prompt: string, style: string): string {
+  const preset = STICKER_STYLES[style];
+  const styledText = preset ? `${preset.lead} ${prompt}. Style: ${preset.description}` : `${prompt}.`;
+  // The 2.5 models let scene wording in the prompt override the background
+  // flag, so the prompt has to ask for transparency too.
+  return `${styledText} Isolated subject on a transparent background — no scenery, no ground, no backdrop. The subject must be shown in full, with clear empty space on all sides — nothing cropped, clipped, or touching the edges of the image.`;
+}
 
 const VISION_PROMPT = `Study the provided image carefully. It shows a composite of foreground elements arranged on a collage canvas — you can see their actual positions, sizes, and spatial relationships relative to each other. Any white or pale areas between and around the subjects are empty canvas space, not part of an existing background.
 
@@ -32,15 +86,6 @@ export const AI_BACKGROUND_NAME = 'AI Background';
 // to them rather than describing them.
 const PAINT_AROUND_INSTRUCTIONS = `The attached image shows the subjects of a digital collage on an empty white canvas. Paint that scene into the empty canvas around and behind them, so the subjects are standing inside it rather than pasted on top of it. Keep every subject exactly where it is, at exactly the size and shape shown, and do not redraw, move, restyle or cover any of them. Fit the scene to them: choose a camera height, horizon line and scale that agree with how big the subjects are and where they sit in the frame, put a surface under whatever needs something to stand or rest on, and light the scene from a direction consistent with the subjects' own lighting, with soft contact shadows where they meet a surface. Fill the entire frame edge to edge with the environment, leave no white canvas, and add no new foreground subjects, text or borders.`;
 
-async function readJson(res: Response): Promise<unknown> {
-  const raw = await res.text();
-  try { return JSON.parse(raw); } catch { return raw; }
-}
-
-function apiError(step: string, status: number, body: unknown, elapsed: string): Error {
-  return new Error(`[${step}] ${describeHttpError(status, body, elapsed)}`);
-}
-
 export type VisionDetail = 'low' | 'auto' | 'high';
 
 export interface BgProgressEvent {
@@ -48,6 +93,132 @@ export interface BgProgressEvent {
   label: string;
   visionPrompt?: string;
   elapsedMs: number;
+}
+
+interface OpenAIRequestOptions {
+  url: string;
+  apiKey: string;
+  body: BodyInit;
+  contentType?: string;
+  signal?: AbortSignal;
+  timeoutMs?: number;
+  errorStep?: string;
+}
+
+interface OpenAIResponse {
+  json: unknown;
+  raw: string;
+  elapsed: () => string;
+}
+
+async function requestOpenAI({
+  url,
+  apiKey,
+  body,
+  contentType,
+  signal,
+  timeoutMs,
+  errorStep,
+}: OpenAIRequestOptions): Promise<OpenAIResponse> {
+  const startedAt = Date.now();
+  const elapsed = () => ((Date.now() - startedAt) / 1000).toFixed(1);
+
+  const controller = new AbortController();
+  let timedOut = false;
+
+  const onCallerAbort = () => controller.abort();
+  if (signal) {
+    if (signal.aborted) controller.abort();
+    else signal.addEventListener('abort', onCallerAbort, { once: true });
+  }
+
+  const timeout =
+    timeoutMs !== undefined
+      ? setTimeout(() => {
+          timedOut = true;
+          controller.abort();
+        }, timeoutMs)
+      : null;
+
+  try {
+    const headers: Record<string, string> = { Authorization: `Bearer ${apiKey}` };
+    if (contentType) headers['Content-Type'] = contentType;
+
+    let res: Response;
+    try {
+      res = await fetch(url, {
+        method: 'POST',
+        signal: controller.signal,
+        headers,
+        body,
+      });
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        if (timedOut && timeoutMs !== undefined) {
+          throw new Error(describeTimeout(timeoutMs, elapsed()));
+        }
+        throw err;
+      }
+      throw new Error(describeNetworkError(elapsed()));
+    }
+
+    const raw = await res.text();
+    let json: unknown;
+    try {
+      json = JSON.parse(raw);
+    } catch {
+      json = raw;
+    }
+
+    if (!res.ok) {
+      const description = describeHttpError(res.status, json, elapsed());
+      throw new Error(errorStep ? `[${errorStep}] ${description}` : description);
+    }
+
+    return { json, raw, elapsed };
+  } finally {
+    if (timeout !== null) clearTimeout(timeout);
+    signal?.removeEventListener('abort', onCallerAbort);
+  }
+}
+
+export interface GenerateStickerRequest {
+  prompt: string;
+  style: string;
+  apiKey: string;
+  signal?: AbortSignal;
+}
+
+export async function generateSticker({
+  prompt,
+  style,
+  apiKey,
+  signal,
+}: GenerateStickerRequest): Promise<string> {
+  const { json, raw, elapsed } = await requestOpenAI({
+    url: 'https://api.openai.com/v1/images/generations',
+    apiKey,
+    contentType: 'application/json',
+    signal,
+    timeoutMs: IMAGE_TIMEOUT_MS,
+    body: JSON.stringify({
+      model: IMAGE_MODEL,
+      prompt: buildStickerPrompt(prompt, style),
+      n: 1,
+      size: '1024x1024',
+      background: 'transparent',
+      output_format: 'png',
+    }),
+  });
+
+  const b64 = (json as { data?: { b64_json?: string }[] })?.data?.[0]?.b64_json;
+  if (!b64) {
+    throw new Error(
+      `OpenAI answered, but without an image in the response. (After ${elapsed()}s: ${raw.slice(0, 300)})`
+    );
+  }
+
+  return `data:image/png;base64,${b64}`;
 }
 
 export async function analyzeImages(
@@ -58,19 +229,19 @@ export async function analyzeImages(
   onProgress?: (event: BgProgressEvent) => void
 ): Promise<string> {
   const t0 = Date.now();
-  const elapsed = () => ((Date.now() - t0) / 1000).toFixed(1);
-  const elapsedMs = () => Date.now() - t0;
 
   onProgress?.({
     step: 1,
     label: `Analyzing composition with GPT-4o (detail: ${visionDetail})…`,
-    elapsedMs: elapsedMs(),
+    elapsedMs: Date.now() - t0,
   });
 
-  const visionRes = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST',
+  const { json, elapsed } = await requestOpenAI({
+    url: 'https://api.openai.com/v1/chat/completions',
+    apiKey,
+    contentType: 'application/json',
     signal,
-    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+    errorStep: 'vision',
     body: JSON.stringify({
       model: 'gpt-4o',
       max_tokens: 300,
@@ -89,17 +260,15 @@ export async function analyzeImages(
     }),
   });
 
-  if (!visionRes.ok) {
-    throw apiError('vision', visionRes.status, await readJson(visionRes), elapsed());
-  }
-
-  const visionJson = await readJson(visionRes) as Record<string, unknown>;
+  const visionJson = json as Record<string, unknown>;
   const visionPrompt = (
     (visionJson?.choices as { message: { content: string } }[])?.[0]?.message?.content ?? ''
   ).trim();
 
   if (!visionPrompt) {
-    throw new Error(`[vision] Model returned empty prompt after ${elapsed()}s. Full response: ${JSON.stringify(visionJson).slice(0, 400)}`);
+    throw new Error(
+      `[vision] Model returned empty prompt after ${elapsed()}s. Full response: ${JSON.stringify(visionJson).slice(0, 400)}`
+    );
   }
 
   return visionPrompt;
@@ -132,7 +301,6 @@ export async function paintBackgroundAround({
   onProgress,
 }: PaintBackgroundRequest): Promise<string> {
   const t0 = Date.now();
-  const elapsed = () => ((Date.now() - t0) / 1000).toFixed(1);
 
   onProgress?.({
     step: 2,
@@ -150,22 +318,21 @@ export async function paintBackgroundAround({
   form.append('n', '1');
 
   // No Content-Type header: the browser sets the multipart boundary itself.
-  const res = await fetch('https://api.openai.com/v1/images/edits', {
-    method: 'POST',
+  const { json, elapsed } = await requestOpenAI({
+    url: 'https://api.openai.com/v1/images/edits',
+    apiKey,
     signal,
-    headers: { Authorization: `Bearer ${apiKey}` },
+    errorStep: 'image-edit',
     body: form,
   });
 
-  if (!res.ok) {
-    throw apiError('image-edit', res.status, await readJson(res), elapsed());
-  }
-
-  const json = await readJson(res) as Record<string, unknown>;
-  const b64 = (json?.data as { b64_json?: string }[])?.[0]?.b64_json;
+  const editJson = json as Record<string, unknown>;
+  const b64 = (editJson?.data as { b64_json?: string }[])?.[0]?.b64_json;
 
   if (!b64) {
-    throw new Error(`[image-edit] Unexpected response shape after ${elapsed()}s: ${JSON.stringify(json).slice(0, 400)}`);
+    throw new Error(
+      `[image-edit] Unexpected response shape after ${elapsed()}s: ${JSON.stringify(editJson).slice(0, 400)}`
+    );
   }
 
   return `data:image/png;base64,${b64}`;
