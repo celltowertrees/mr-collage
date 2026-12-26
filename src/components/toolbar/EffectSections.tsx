@@ -1,7 +1,7 @@
-import { CollageImage, CollageObject, ShadowData, VignetteData } from '../../types';
+import { ArtworkObject, CollageImage, ShadowData, VignetteData } from '../../types';
+import { useCollageActions } from '../../context/useCollageContext';
 import { ShadowIcon, VignetteIcon } from '../ToolbarIcons';
 import { SliderField, ToolButton } from './primitives';
-import type { UpdateObject } from './types';
 
 const DEFAULT_SHADOW: ShadowData = {
   enabled: true,
@@ -18,15 +18,16 @@ const DEFAULT_VIGNETTE: VignetteData = {
   outerRadius: 1,
 };
 
-export function ShadowSection({ obj, onUpdate }: { obj: CollageObject; onUpdate: UpdateObject }) {
+export function ShadowSection({ obj }: { obj: ArtworkObject }) {
+  const { updateObject } = useCollageActions();
   const shadow = obj.shadow;
 
   const toggleShadow = () => {
-    onUpdate(obj.id, { shadow: { ...(shadow ?? DEFAULT_SHADOW), enabled: !shadow?.enabled } });
+    updateObject(obj.id, { shadow: { ...(shadow ?? DEFAULT_SHADOW), enabled: !shadow?.enabled } });
   };
 
   const updateShadow = (changes: Partial<ShadowData>) => {
-    onUpdate(obj.id, { shadow: { ...(shadow ?? DEFAULT_SHADOW), ...changes } }, { coalesce: true });
+    updateObject(obj.id, { shadow: { ...(shadow ?? DEFAULT_SHADOW), ...changes } }, { coalesce: true });
   };
 
   return (
@@ -86,15 +87,16 @@ export function ShadowSection({ obj, onUpdate }: { obj: CollageObject; onUpdate:
   );
 }
 
-export function VignetteSection({ image, onUpdate }: { image: CollageImage; onUpdate: UpdateObject }) {
+export function VignetteSection({ image }: { image: CollageImage }) {
+  const { updateObject } = useCollageActions();
   const vignette = image.vignette;
 
   const toggleVignette = () => {
-    onUpdate(image.id, { vignette: { ...(vignette ?? DEFAULT_VIGNETTE), enabled: !vignette?.enabled } });
+    updateObject(image.id, { vignette: { ...(vignette ?? DEFAULT_VIGNETTE), enabled: !vignette?.enabled } });
   };
 
   const updateVignette = (changes: Partial<VignetteData>) => {
-    onUpdate(image.id, { vignette: { ...(vignette ?? DEFAULT_VIGNETTE), ...changes } }, { coalesce: true });
+    updateObject(image.id, { vignette: { ...(vignette ?? DEFAULT_VIGNETTE), ...changes } }, { coalesce: true });
   };
 
   return (

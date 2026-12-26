@@ -3,9 +3,9 @@ import { CollageText, TextAlign, WARP_SHAPES, WarpShape } from '../../types';
 import { GOOGLE_FONTS, fontWeightFor, loadGoogleFontFace } from '../../utils/googleFonts';
 import { canvasMeasure, clearMeasureCache, drawWordArt, layoutWordArt } from '../../utils/wordArt';
 import { WORDART_PRESETS, applyWordArtPreset, type WordArtPreset } from '../../utils/wordArtPresets';
+import { useCollageActions } from '../../context/useCollageContext';
 import { BoldIcon, ItalicIcon, UnderlineIcon } from '../ToolbarIcons';
 import { PopupMenu, PopupMenuItem, SliderField, ToolButton } from './primitives';
-import type { UpdateObject } from './types';
 
 const WARP_LABELS: Record<WarpShape, string> = {
   'arch-up': 'Arch Up',
@@ -174,9 +174,10 @@ function WarpButton({ text, onChange }: { text: CollageText; onChange: (changes:
   );
 }
 
-export function TextSection({ text, onUpdate }: { text: CollageText; onUpdate: UpdateObject }) {
+export function TextSection({ text }: { text: CollageText }) {
+  const { updateObject } = useCollageActions();
   const updateText = (changes: Partial<CollageText>, options?: { coalesce?: boolean }) =>
-    onUpdate(text.id, changes, options);
+    updateObject(text.id, changes, options);
   const slide = (changes: Partial<CollageText>) => updateText(changes, { coalesce: true });
   const align = text.align ?? 'left';
 

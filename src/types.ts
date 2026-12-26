@@ -162,11 +162,9 @@ export const DEFAULT_MATERIAL_3D: Model3DMaterial = {
 // Off-axis so a cube reads as a cube on arrival rather than as a flat square.
 export const DEFAULT_ROTATION_3D: Rotation3D = { x: -20, y: 30, z: 0 };
 
-// Fields shared by every object kind. gradientMask/shadow/blendMode/flip all
-// just fade or composite whatever the node renders, image or text alike, so
-// they live here — mask (shape clipping) and vignette stay image-only below,
-// alongside crop, since there's no real-world case for clipping or
-// vignetting a text object the way there is for a photo.
+// Core spatial & transform fields shared by every canvas node (artwork and
+// card frames alike) so positioning, stacking, undo, autosave, and ICP
+// interchange work uniformly.
 export interface BaseObject {
   id: string;
   x: number;
@@ -179,12 +177,20 @@ export interface BaseObject {
   opacity: number;
   zIndex: number;
   name: string;
+}
+
+// Visual effects shared by every artwork kind (image, text, 3D model) —
+// deliberately omitted from CollageCard, which is a print frame, not artwork.
+// Shape mask, vignette, and crop stay image-only below.
+export interface ArtworkEffects {
   gradientMask?: GradientMask;
   shadow?: ShadowData;
   blendMode?: Exclude<BlendMode, 'normal'>;
   flipX?: boolean;
   flipY?: boolean;
 }
+
+export interface ArtworkBase extends BaseObject, ArtworkEffects {}
 
 // What an AI-generated image was made from: the prompt as the user typed it
 // and the style preset picked alongside it (empty for None) — not the full
@@ -195,7 +201,7 @@ export interface GenerationData {
   style: string;
 }
 
-export interface CollageImage extends BaseObject {
+export interface CollageImage extends ArtworkBase {
   kind: 'image';
   src: string;
   generation?: GenerationData;
@@ -247,7 +253,7 @@ export type TextAlign = 'left' | 'center' | 'right';
 
 // Everything past `color` is optional so saves and ICP files from before
 // WordArt load unchanged, as plain left-aligned text.
-export interface CollageText extends BaseObject {
+export interface CollageText extends ArtworkBase {
   kind: 'text';
   text: string;
   fontFamily: string;
@@ -270,7 +276,7 @@ export interface CollageText extends BaseObject {
 // shared BaseObject effects (gradient fade, shadow, blend mode, flip) but not
 // mask/vignette/crop, which stay image-only for the same reason they do for
 // text.
-export interface CollageModel3D extends BaseObject {
+export interface CollageModel3D extends ArtworkBase {
   kind: 'model3d';
   shape: PrimitiveShape;
   rotation3D: Rotation3D;
@@ -339,7 +345,9 @@ export interface CardPair {
   side: CardSide;
 }
 
-export type CollageObject = CollageImage | CollageText | CollageModel3D | CollageCard;
+export type ArtworkObject = CollageImage | CollageText | CollageModel3D;
+
+export type CollageObject = ArtworkObject | CollageCard;
 
 // Partial-of-the-intersection (rather than Partial<CollageObject>, which
 // distributes over the union and would reject a change bag mixing fields
@@ -351,6 +359,14 @@ export type CollageObject = CollageImage | CollageText | CollageModel3D | Collag
 export type ObjectChanges = Partial<
   Omit<CollageImage, 'kind'> & Omit<CollageText, 'kind'> & Omit<CollageModel3D, 'kind'> & Omit<CollageCard, 'kind'>
 >;
+
+export function isArtworkObject(obj: CollageObject): obj is ArtworkObject {
+  return obj.kind !== 'card';
+}
+
+export function isCardObject(obj: CollageObject): obj is CollageCard {
+  return obj.kind === 'card';
+}
 
 export function isTextObject(obj: CollageObject): obj is CollageText {
   return obj.kind === 'text';

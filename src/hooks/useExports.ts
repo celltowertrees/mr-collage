@@ -18,7 +18,15 @@ import { lowResImagesOnCard, PRINT_DPI_LOW } from '../utils/printQuality';
 import { setPngDpi } from '../utils/pngDpi';
 import { setJpegDpi } from '../utils/jpegDpi';
 import { jpegToPdf } from '../utils/jpegPdf';
-import { CARD_EXPORT_DPI, CardExportFormat, CollageCard, CollageImage, CollageModel3D, CollageObject } from '../types';
+import {
+  CARD_EXPORT_DPI,
+  CardExportFormat,
+  CollageCard,
+  CollageImage,
+  CollageModel3D,
+  CollageObject,
+  isArtworkObject,
+} from '../types';
 
 interface Options {
   stageRef: React.RefObject<Konva.Stage | null>;
@@ -128,7 +136,7 @@ export function useExports({ stageRef, images, selectedIds, stagePosition, stage
     const pixelRatio = 2 / stage.scaleX();
     // Stacking order, so the numbering matches what's on screen bottom-up.
     // A card isn't an object to cut out; it has its own export.
-    const targets = images.filter((obj) => obj.kind !== 'card' && selectedIds.includes(obj.id));
+    const targets = images.filter((obj) => isArtworkObject(obj) && selectedIds.includes(obj.id));
 
     const captures: { name: string; canvas: HTMLCanvasElement }[] = [];
     targets.forEach((obj, i) => {

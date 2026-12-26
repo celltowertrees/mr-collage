@@ -14,7 +14,7 @@ function readState(page: Page) {
 }
 
 function lastObject(page: Page) {
-  return readState(page).then((s) => s.images.at(-1));
+  return readState(page).then((s) => s.images?.at(-1));
 }
 
 const SAVE_SETTLE_MS = 600;
@@ -28,7 +28,7 @@ async function addShape(page: Page, shape: string) {
   await page.getByTitle('Add 3D Object').click();
   await page.getByRole('menuitem', { name: shape, exact: true }).click();
   await expect(page.getByTitle('Bring to Front')).toBeVisible();
-  await expect.poll(async () => (await readState(page)).images.at(-1)?.kind).toBe('model3d');
+  await expect.poll(async () => (await readState(page)).images?.at(-1)?.kind).toBe('model3d');
   const box = await page.locator('canvas').first().boundingBox();
   if (!box) throw new Error('canvas not found');
   return { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };

@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import Konva from 'konva';
-import { BaseObject, ObjectChanges, Tool } from '../types';
+import { ArtworkEffects, BaseObject, ObjectChanges, Tool } from '../types';
 
 // The callbacks every object node is handed. They all take the object's id
 // rather than being closed over it, so Canvas can create them ONCE and pass
@@ -26,7 +26,10 @@ export interface ObjectNodeProps extends ObjectNodeHandlers {
 // transform, click/drag selection, the group-drag delta, and committing a
 // resize/rotate from the Transformer. Each node spreads `groupProps` onto its
 // outer <Group> and keeps only its own content rendering.
-export function useObjectNode(obj: BaseObject, { tool, onSelect, onPress, onChange, onMove, onDragStart }: ObjectNodeProps) {
+export function useObjectNode(
+  obj: BaseObject & Partial<ArtworkEffects>,
+  { tool, onSelect, onPress, onChange, onMove, onDragStart }: ObjectNodeProps
+) {
   const groupRef = useRef<Konva.Group>(null);
   const dragStartRef = useRef({ x: obj.x, y: obj.y });
 

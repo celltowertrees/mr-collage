@@ -1,7 +1,8 @@
 import { useRef, useEffect, useCallback, useMemo, useState } from 'react';
 import { Stage, Layer } from 'react-konva';
 import Konva from 'konva';
-import { CollageObject, GradientMask, MaskData, ObjectChanges, Rotation3D, Tool } from '../types';
+import { CollageObject, GradientMask, isArtworkObject, MaskData, Rotation3D, Tool } from '../types';
+import { useCollageActions, useCollageState } from '../context/useCollageContext';
 import { CollageImageNode } from './CollageImageNode';
 import { CollageTextNode } from './CollageTextNode';
 import type { WordArtLayout } from '../utils/wordArt';
@@ -20,16 +21,6 @@ import type { PointerToolHandlers } from '../hooks/pointerTool';
 export type { ViewportControls };
 
 interface CanvasProps {
-  images: CollageObject[];
-  selectedIds: string[];
-  tool: Tool;
-  stagePosition: { x: number; y: number };
-  stageScale: number;
-  onSelect: (ids: string[]) => void;
-  onUpdateImage: (id: string, changes: ObjectChanges, options?: { coalesce?: boolean; amend?: boolean; group?: string }) => void;
-  onMoveSelected: (draggedId: string, dx: number, dy: number) => void;
-  onStagePositionChange: (pos: { x: number; y: number }) => void;
-  onStageScaleChange: (scale: number) => void;
   onDrop: (files: FileList) => void;
   onPaste: (e: ClipboardEvent) => void;
   onAddText: (point: { x: number; y: number }) => void;
@@ -54,16 +45,6 @@ interface CanvasProps {
 }
 
 export function Canvas({
-  images,
-  selectedIds,
-  tool: activeTool,
-  stagePosition,
-  stageScale,
-  onSelect,
-  onUpdateImage,
-  onMoveSelected,
-  onStagePositionChange,
-  onStageScaleChange,
   onDrop,
   onPaste,
   onAddText,
@@ -80,14 +61,17 @@ export function Canvas({
   spacePanning,
   viewportRef,
 }: CanvasProps) {
+  const { objects, selectedIds, selectedObject, tool: activeTool, stagePosition, stageScale } = useCollageState();
+  const { setSelectedIds, updateObject, moveObjects, setStagePosition, setStageScale } = useCollageActions();
+
   // Holding Space borrows the Pan tool for as long as it's held; the toolbar
   // keeps showing (and returns to) the tool the user actually picked.
   const tool: Tool = spacePanning ? 'pan' : activeTool;
   const containerRef = useRef<HTMLDivElement>(null);
-  const selectedImage = selectedIds.length === 1 ? images.find((img) => img.id === selectedIds[0]) ?? null : null;
+  const selectedArtwork = selectedObject && isArtworkObject(selectedObject) ? selectedObject : null;
   // Shape masks only ever apply to images — checked positively so future kinds
   // don't accidentally inherit image-only tools.
-  const selectedImageOnly = selectedImage?.kind === 'image' ? selectedImage : null;
+  const selectedImageOnly = selectedObject?.kind === 'image' ? selectedObject : null;
   const isMaskTool = tool.startsWith('mask-');
   const isRotate3DTool = tool === 'rotate3d';
   const isGradientTool = tool === 'mask-gradient';
@@ -97,10 +81,10 @@ export function Canvas({
   const isTextTool = tool === 'text';
 
   const selectedModel3D =
-    selectedImage?.kind === 'model3d' && (isSelectTool || isRotate3DTool) ? selectedImage : null;
-  const selectionHasText = images.some((obj) => obj.kind === 'text' && selectedIds.includes(obj.id));
+    selectedObject?.kind === 'model3d' && (isSelectTool || isRotate3DTool) ? selectedObject : null;
+  const selectionHasText = objects.some((obj) => obj.kind === 'text' && selectedIds.includes(obj.id));
   const selectionAllText =
-    selectedIds.length > 0 && images.every((obj) => !selectedIds.includes(obj.id) || obj.kind === 'text');
+    selectedIds.length > 0 && objects.every((obj) => !selectedIds.includes(obj.id) || obj.kind === 'text');
 
   // Each text node reports the layout it drew so the caret can be placed from
   // the same glyph positions.
@@ -109,36 +93,49 @@ export function Canvas({
     setTextLayouts((prev) => (prev[id] === layout ? prev : { ...prev, [id]: layout }));
   }, []);
   const editingTextObj = textEditing
-    ? images.find((obj): obj is Extract<CollageObject, { kind: 'text' }> => obj.kind === 'text' && obj.id === textEditing.id) ?? null
+    ? objects.find((obj): obj is Extract<CollageObject, { kind: 'text' }> => obj.kind === 'text' && obj.id === textEditing.id) ?? null
     : null;
 
   // A single selected AI-generated image gets a Regenerate button.
   const regenTargetId =
-    isSelectTool && selectedImage?.kind === 'image' && selectedImage.generation ? selectedImage.id : null;
+    isSelectTool && selectedObject?.kind === 'image' && selectedObject.generation ? selectedObject.id : null;
+
+  // Dragging any selected node moves the whole selection; reads selection via
+  // a ref so the callback identity stays stable across selection changes.
+  const selectedIdsRef = useRef(selectedIds);
+  selectedIdsRef.current = selectedIds;
+  const handleMoveSelected = useCallback(
+    (draggedId: string, dx: number, dy: number) => {
+      const current = selectedIdsRef.current;
+      const ids = current.includes(draggedId) ? current : [draggedId];
+      moveObjects(ids, dx, dy);
+    },
+    [moveObjects]
+  );
 
   const { trRef, suppressNextClickRef, onNodeMount, nodeHandlers } = useStageSelection({
     stageRef,
     selectedIds,
     tool,
-    onSelect,
-    onUpdateImage,
-    onMoveSelected,
+    onSelect: setSelectedIds,
+    onUpdateImage: updateObject,
+    onMoveSelected: handleMoveSelected,
   });
 
   const { toContentPoint, handleWheel, panDragging, setPanDragging, containerPointerProps } = useCanvasViewport({
     stageRef,
     trRef,
-    images,
-    onStagePositionChange,
-    onStageScaleChange,
+    images: objects,
+    onStagePositionChange: setStagePosition,
+    onStageScaleChange: setStageScale,
     viewportRef,
   });
 
   const handleMaskComplete = useCallback(
     (imageId: string, mask: MaskData) => {
-      onUpdateImage(imageId, { mask });
+      updateObject(imageId, { mask });
     },
-    [onUpdateImage]
+    [updateObject]
   );
 
   const maskDrawer = useMaskDrawer({
@@ -149,15 +146,15 @@ export function Canvas({
   });
 
   const handleGradientMaskChange = useCallback(
-    (imageId: string, gradientMask: GradientMask) => {
-      onUpdateImage(imageId, { gradientMask });
+    (objectId: string, gradientMask: GradientMask) => {
+      updateObject(objectId, { gradientMask });
     },
-    [onUpdateImage]
+    [updateObject]
   );
 
   const gradientMaskDrawer = useGradientMaskDrawer({
     active: isGradientTool,
-    targetImage: selectedImage,
+    target: selectedArtwork,
     stageRef,
     onChange: handleGradientMaskChange,
   });
@@ -165,14 +162,14 @@ export function Canvas({
   // Coalesced so the whole orbit gesture collapses into one undo step.
   const handleRotation3DChange = useCallback(
     (modelId: string, rotation3D: Rotation3D) => {
-      onUpdateImage(modelId, { rotation3D }, { coalesce: true });
+      updateObject(modelId, { rotation3D }, { coalesce: true });
     },
-    [onUpdateImage]
+    [updateObject]
   );
 
   const model3DRotator = useModel3DRotator({
     active: isRotate3DTool,
-    targetImage: selectedImage,
+    targetImage: selectedObject,
     onChange: handleRotation3DChange,
   });
 
@@ -212,18 +209,18 @@ export function Canvas({
         return;
       }
       if (e.target === e.target.getStage() && !e.evt.shiftKey) {
-        onSelect([]);
+        setSelectedIds([]);
       }
     },
-    [onSelect, isMaskTool, isCropTool, isBgRectTool, isTextTool, onAddText, toContentPoint, suppressNextClickRef]
+    [setSelectedIds, isMaskTool, isCropTool, isBgRectTool, isTextTool, onAddText, toContentPoint, suppressNextClickRef]
   );
 
   const marquee = useMarqueeSelect({
     active: isSelectTool,
-    images,
+    images: objects,
     stageRef,
     toContentPoint,
-    onSelect,
+    onSelect: setSelectedIds,
     suppressNextClickRef,
   });
 
@@ -246,8 +243,8 @@ export function Canvas({
     return 'default';
   };
 
-  const sorted = useMemo(() => [...images].sort((a, b) => a.zIndex - b.zIndex), [images]);
-  const cards = useMemo(() => images.filter((obj) => obj.kind === 'card'), [images]);
+  const sorted = useMemo(() => [...objects].sort((a, b) => a.zIndex - b.zIndex), [objects]);
+  const cards = useMemo(() => objects.filter((obj) => obj.kind === 'card'), [objects]);
 
   return (
     <div
@@ -284,7 +281,7 @@ export function Canvas({
         onDragEnd={(e) => {
           if (e.target === e.target.getStage()) {
             setPanDragging(false);
-            onStagePositionChange({ x: e.target.x(), y: e.target.y() });
+            setStagePosition({ x: e.target.x(), y: e.target.y() });
           }
         }}
         style={{ cursor: getCursor() }}
@@ -317,7 +314,7 @@ export function Canvas({
         </Layer>
         <CanvasOverlayLayer
           cards={cards}
-          objects={images}
+          objects={objects}
           selectedIds={selectedIds}
           stageScale={stageScale}
           stageRef={stageRef}

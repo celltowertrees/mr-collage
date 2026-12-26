@@ -33,6 +33,21 @@ export function exportToICP(objects: CollageObject[], viewport?: ICPViewport): o
           zIndex: obj.zIndex,
         };
 
+        if (obj.kind === 'card') {
+          return {
+            ...base,
+            type: "card",
+            data: {
+              name: obj.name,
+              sizeId: obj.sizeId,
+              includeBleed: obj.includeBleed,
+              ...(obj.pair ? { pair: obj.pair } : {}),
+              ...(obj.addressGuides ? { addressGuides: obj.addressGuides } : {}),
+              ...(obj.exportFormat ? { exportFormat: obj.exportFormat } : {}),
+            },
+          };
+        }
+
         const effects = {
           ...(obj.gradientMask ? { gradientMask: obj.gradientMask } : {}),
           ...(obj.shadow ? { shadow: obj.shadow } : {}),
@@ -77,21 +92,6 @@ export function exportToICP(objects: CollageObject[], viewport?: ICPViewport): o
               light: obj.light,
               material: obj.material,
               ...effects,
-            },
-          };
-        }
-
-        if (obj.kind === 'card') {
-          return {
-            ...base,
-            type: "card",
-            data: {
-              name: obj.name,
-              sizeId: obj.sizeId,
-              includeBleed: obj.includeBleed,
-              ...(obj.pair ? { pair: obj.pair } : {}),
-              ...(obj.addressGuides ? { addressGuides: obj.addressGuides } : {}),
-              ...(obj.exportFormat ? { exportFormat: obj.exportFormat } : {}),
             },
           };
         }

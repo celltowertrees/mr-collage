@@ -1,20 +1,15 @@
-import { CollageObject, Tool } from '../../types';
+import { ArtworkObject, Tool } from '../../types';
+import { useCollageActions, useCollageState } from '../../context/useCollageContext';
 import { CircleMaskIcon, RectMaskIcon, PolygonMaskIcon, GradientMaskIcon, XIcon, CropIcon, CheckIcon } from '../ToolbarIcons';
 import { ToolButton } from './primitives';
 
-interface MaskProps {
-  obj: CollageObject;
-  tool: Tool;
-  onToolChange: (tool: Tool) => void;
-  onClearMask: (id: string) => void;
-  onClearGradient: (id: string) => void;
-}
-
-// Shape masks (images only) and the gradient fade (every kind).
-export function MaskSection({ obj, tool, onToolChange, onClearMask, onClearGradient }: MaskProps) {
+// Shape masks (images only) and the gradient fade (every artwork kind).
+export function MaskSection({ obj }: { obj: ArtworkObject }) {
+  const { tool } = useCollageState();
+  const { setTool, updateObject } = useCollageActions();
   const image = obj.kind === 'image' ? obj : null;
   const isMaskTool = tool.startsWith('mask-');
-  const toggleTool = (t: Tool) => onToolChange(tool === t ? 'select' : t);
+  const toggleTool = (t: Tool) => setTool(tool === t ? 'select' : t);
 
   return (
     <div className="toolbar-section">
@@ -35,7 +30,7 @@ export function MaskSection({ obj, tool, onToolChange, onClearMask, onClearGradi
             <PolygonMaskIcon />
           </ToolButton>
           {image.mask && (
-            <ToolButton danger onClick={() => onClearMask(image.id)} title="Clear Mask">
+            <ToolButton danger onClick={() => updateObject(image.id, { mask: undefined })} title="Clear Mask">
               <XIcon />
             </ToolButton>
           )}
@@ -46,7 +41,7 @@ export function MaskSection({ obj, tool, onToolChange, onClearMask, onClearGradi
         <GradientMaskIcon />
       </ToolButton>
       {obj.gradientMask && (
-        <ToolButton danger onClick={() => onClearGradient(obj.id)} title="Clear Gradient">
+        <ToolButton danger onClick={() => updateObject(obj.id, { gradientMask: undefined })} title="Clear Gradient">
           <XIcon />
         </ToolButton>
       )}
@@ -65,17 +60,18 @@ export function MaskSection({ obj, tool, onToolChange, onClearMask, onClearGradi
 }
 
 interface CropProps {
-  tool: Tool;
-  onToolChange: (tool: Tool) => void;
   hasPendingCrop: boolean;
   onApplyCrop: () => void;
   onCancelCrop: () => void;
 }
 
-export function CropSection({ tool, onToolChange, hasPendingCrop, onApplyCrop, onCancelCrop }: CropProps) {
+export function CropSection({ hasPendingCrop, onApplyCrop, onCancelCrop }: CropProps) {
+  const { tool } = useCollageState();
+  const { setTool } = useCollageActions();
+
   return (
     <div className="toolbar-section">
-      <ToolButton active={tool === 'crop'} onClick={() => onToolChange(tool === 'crop' ? 'select' : 'crop')} title="Crop">
+      <ToolButton active={tool === 'crop'} onClick={() => setTool(tool === 'crop' ? 'select' : 'crop')} title="Crop">
         <CropIcon />
       </ToolButton>
       {tool === 'crop' && (

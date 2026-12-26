@@ -24,7 +24,7 @@ import { loadState } from '../store';
 import { useAutosave } from './useAutosave';
 import { useHistory } from './useHistory';
 import { DEFAULT_FONT_FAMILY } from '../utils/googleFonts';
-import { applyObjectChanges, duplicateObject, linkCardBack, remapIds, removeObjects } from '../utils/cardPair';
+import { applyObjectChanges, duplicateObject as cloneObject, linkCardBack, remapIds, removeObjects } from '../utils/cardPair';
 
 // What a new text object says until it's typed over (it starts selected).
 export const PLACEHOLDER_TEXT = 'Your Text Here';
@@ -33,17 +33,17 @@ export const PLACEHOLDER_TEXT = 'Your Text Here';
 // rotation, unit scale, fully opaque.
 function newObjectBase(
   fields: Pick<BaseObject, 'x' | 'y' | 'width' | 'height' | 'zIndex' | 'name'>
-): Omit<BaseObject, 'gradientMask' | 'shadow' | 'blendMode' | 'flipX' | 'flipY'> {
+): BaseObject {
   return { id: uuidv4(), rotation: 0, scaleX: 1, scaleY: 1, opacity: 1, ...fields };
 }
 
 export function useCollage() {
   const {
-    present: images,
-    set: setImages,
+    present: objects,
+    set: setObjects,
     undo,
     redo,
-    reset: resetImages,
+    reset: resetObjects,
     canUndo,
     canRedo,
   } = useHistory<CollageObject[]>([]);
@@ -57,18 +57,18 @@ export function useCollage() {
   useEffect(() => {
     loadState().then((saved) => {
       if (saved) {
-        resetImages(saved.images);
+        resetObjects(saved.images);
         setStagePosition(saved.stagePosition);
         setStageScale(saved.stageScale);
-        const maxZ = saved.images.reduce((max, img) => Math.max(max, img.zIndex), 0);
+        const maxZ = saved.images.reduce((max, obj) => Math.max(max, obj.zIndex), 0);
         nextZIndex.current = maxZ + 1;
       }
       // Only allow saving after load completes
       initialized.current = true;
     });
-  }, [resetImages]);
+  }, [resetObjects]);
 
-  useAutosave({ images, stagePosition, stageScale }, initialized);
+  useAutosave({ images: objects, stagePosition, stageScale }, initialized);
 
   // The content-space point at the middle of the window, where uploaded and
   // generated objects are placed.
@@ -103,9 +103,9 @@ export function useCollage() {
       scaleY: ratio,
       ...(generation ? { generation } : {}),
     };
-    setImages((prev) => [...prev, img]);
+    setObjects((prev) => [...prev, img]);
     setSelectedIds([img.id]);
-  }, [viewportCenter, setImages]);
+  }, [viewportCenter, setObjects]);
 
   // 3D objects are procedural, so unlike addImage there's no natural pixel
   // size to fit — the box is fixed and scale starts at 1.
@@ -124,9 +124,9 @@ export function useCollage() {
       light: { ...DEFAULT_LIGHT_3D },
       material: { ...DEFAULT_MATERIAL_3D },
     };
-    setImages((prev) => [...prev, model]);
+    setObjects((prev) => [...prev, model]);
     setSelectedIds([model.id]);
-  }, [viewportCenter, setImages]);
+  }, [viewportCenter, setObjects]);
 
   // A card lands landscape at the middle of the view, at its true print size
   // in canvas units.
@@ -144,17 +144,17 @@ export function useCollage() {
       sizeId,
       includeBleed: true,
     };
-    setImages((prev) => [...prev, card]);
+    setObjects((prev) => [...prev, card]);
     setSelectedIds([card.id]);
-  }, [viewportCenter, setImages]);
+  }, [viewportCenter, setObjects]);
 
   // Gives a card a linked back beside it, selected, as one undo step.
   const addCardBack = useCallback((frontId: string) => {
     const backId = uuidv4();
     const zIndex = nextZIndex.current++;
-    setImages((prev) => linkCardBack(prev, frontId, backId, zIndex));
+    setObjects((prev) => linkCardBack(prev, frontId, backId, zIndex));
     setSelectedIds([backId]);
-  }, [setImages]);
+  }, [setObjects]);
 
   // Returns the new object's id so callers (e.g. the Text tool's
   // click-to-place handler) can immediately open it for editing. It starts
@@ -174,19 +174,19 @@ export function useCollage() {
         color: '#000000',
         ...style,
       };
-      setImages((prev) => [...prev, textObj], options);
+      setObjects((prev) => [...prev, textObj], options);
       setSelectedIds([textObj.id]);
       return textObj.id;
     },
-    [setImages]
+    [setObjects]
   );
 
-  const updateImage = useCallback(
+  const updateObject = useCallback(
     (id: string, changes: ObjectChanges, options?: { coalesce?: boolean; amend?: boolean; group?: string }) => {
       // A card's size, orientation and bleed carry over to its other side.
-      setImages((prev) => applyObjectChanges(prev, id, changes), options);
+      setObjects((prev) => applyObjectChanges(prev, id, changes), options);
     },
-    [setImages]
+    [setObjects]
   );
 
   // Swaps a generated image's picture for a freshly generated one, as one undo
@@ -194,14 +194,12 @@ export function useCollage() {
   // is kept and the height follows the new picture's shape (with any stretch
   // the user gave the old one). Crop and shape mask were drawn around the old
   // picture's content, so they're dropped rather than misapplied — undo
-  // brings them back. The replacement takes a NEW id: blobs are keyed by id
-  // and written only the first time an id is seen, so reusing the id would
-  // leave the old picture in storage to come back on reload. The new id also
-  // lets an undo restore the original whole, blob included.
+  // brings them back. The replacement takes a NEW id so an undo restores the
+  // original whole, blob included.
   const regenerateImage = useCallback(
     (id: string, src: string, naturalWidth: number, naturalHeight: number, generation: GenerationData) => {
       const newId = uuidv4();
-      setImages((prev) =>
+      setObjects((prev) =>
         prev.map((obj) => {
           if (obj.id !== id || obj.kind !== 'image') return obj;
           // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -223,46 +221,45 @@ export function useCollage() {
       );
       setSelectedIds((prev) => prev.map((sid) => (sid === id ? newId : sid)));
     },
-    [setImages]
+    [setObjects]
   );
 
-  const deleteImage = useCallback((id: string | string[], options?: { group?: string }) => {
+  const deleteObjects = useCallback((id: string | string[], options?: { group?: string }) => {
     const ids = Array.isArray(id) ? id : [id];
     // A pair's surviving side becomes a plain card.
-    setImages((prev) => removeObjects(prev, ids), options);
+    setObjects((prev) => removeObjects(prev, ids), options);
     setSelectedIds((prev) => prev.filter((sid) => !ids.includes(sid)));
-  }, [setImages]);
+  }, [setObjects]);
 
   const bringToFront = useCallback((id: string) => {
-    setImages((prev) =>
-      prev.map((img) => (img.id === id ? { ...img, zIndex: nextZIndex.current++ } : img))
+    setObjects((prev) =>
+      prev.map((obj) => (obj.id === id ? { ...obj, zIndex: nextZIndex.current++ } : obj))
     );
-  }, [setImages]);
+  }, [setObjects]);
 
   const sendToBack = useCallback((id: string) => {
-    setImages((prev) => {
-      const minZ = prev.reduce((min, img) => Math.min(min, img.zIndex), Infinity);
-      return prev.map((img) => (img.id === id ? { ...img, zIndex: minZ - 1 } : img));
+    setObjects((prev) => {
+      const minZ = prev.reduce((min, obj) => Math.min(min, obj.zIndex), Infinity);
+      return prev.map((obj) => (obj.id === id ? { ...obj, zIndex: minZ - 1 } : obj));
     });
-  }, [setImages]);
+  }, [setObjects]);
 
-  const moveImages = useCallback(
+  const moveObjects = useCallback(
     (ids: string[], dx: number, dy: number, options?: { coalesce?: boolean }) => {
-      // Applies the delta via the functional updater (not updateImage's
-      // stale-closure `image.x`) so back-to-back moves fired before a
-      // re-render — e.g. holding an arrow key down — each build on the other
-      // instead of collapsing into a single step.
-      setImages(
-        (prev) => prev.map((img) => (ids.includes(img.id) ? { ...img, x: img.x + dx, y: img.y + dy } : img)),
+      // Applies the delta via the functional updater (not a stale-closure x/y)
+      // so back-to-back moves fired before a re-render — e.g. holding an arrow
+      // key down — each build on the other instead of collapsing into one step.
+      setObjects(
+        (prev) => prev.map((obj) => (ids.includes(obj.id) ? { ...obj, x: obj.x + dx, y: obj.y + dy } : obj)),
         options
       );
     },
-    [setImages]
+    [setObjects]
   );
 
-  const nudgeImages = useCallback(
-    (ids: string[], dx: number, dy: number) => moveImages(ids, dx, dy, { coalesce: true }),
-    [moveImages]
+  const nudgeObjects = useCallback(
+    (ids: string[], dx: number, dy: number) => moveObjects(ids, dx, dy, { coalesce: true }),
+    [moveObjects]
   );
 
   const addBackground = useCallback(
@@ -288,37 +285,32 @@ export function useCollage() {
         scaleX: rect.width / naturalWidth,
         scaleY: rect.height / naturalHeight,
       };
-      setImages((prev) => [...prev, bg]);
+      setObjects((prev) => [...prev, bg]);
       setSelectedIds([bg.id]);
     },
-    [setImages]
+    [setObjects]
   );
 
-  const duplicateImage = useCallback((id: string) => {
-    setImages((prev) => {
-      const source = prev.find((img) => img.id === id);
+  const duplicateObject = useCallback((id: string) => {
+    setObjects((prev) => {
+      const source = prev.find((obj) => obj.id === id);
       if (!source) return prev;
-      const newImg = duplicateObject(source, uuidv4(), nextZIndex.current++);
-      setSelectedIds([newImg.id]);
-      return [...prev, newImg];
+      const copy = cloneObject(source, uuidv4(), nextZIndex.current++);
+      setSelectedIds([copy.id]);
+      return [...prev, copy];
     });
-  }, [setImages]);
+  }, [setObjects]);
 
   // Brings in a parsed ICP file as one undo step. Every object gets a fresh
-  // id: blobs are keyed by id and written only the first time an id is seen,
-  // so reusing a file's ids could leave a stale blob under a new image (or
-  // collide with an object already on the canvas when adding).
+  // id so added objects never collide with existing ids or stale blobs.
   const importObjects = useCallback(
     (
       incoming: CollageObject[],
       mode: 'add' | 'replace',
       viewport?: { stagePosition: { x: number; y: number }; stageScale: number }
     ) => {
-      // Keep the file's own stacking order, but restack it from nextZIndex up
-      // so added objects land above everything already on the canvas.
       const minZ = incoming.reduce((min, obj) => Math.min(min, obj.zIndex), Infinity);
       const zBase = mode === 'add' ? nextZIndex.current : 1;
-      // remapIds keeps front/back pairs pointing at each other's new ids.
       const fresh = remapIds(incoming, () => uuidv4()).map((obj) => ({
         ...obj,
         zIndex: obj.zIndex - minZ + zBase,
@@ -326,7 +318,7 @@ export function useCollage() {
       const maxZ = fresh.reduce((max, obj) => Math.max(max, obj.zIndex), zBase - 1);
 
       if (mode === 'replace') {
-        setImages(fresh);
+        setObjects(fresh);
         setSelectedIds([]);
         nextZIndex.current = maxZ + 1;
         if (viewport) {
@@ -334,17 +326,16 @@ export function useCollage() {
           setStageScale(viewport.stageScale);
         }
       } else {
-        setImages((prev) => [...prev, ...fresh]);
+        setObjects((prev) => [...prev, ...fresh]);
         setSelectedIds(fresh.map((obj) => obj.id));
         nextZIndex.current = Math.max(nextZIndex.current, maxZ + 1);
       }
     },
-    [setImages]
+    [setObjects]
   );
 
   return {
-    images,
-    setImages,
+    objects,
     selectedIds,
     setSelectedIds,
     tool,
@@ -359,14 +350,14 @@ export function useCollage() {
     addModel3D,
     addCard,
     addCardBack,
-    updateImage,
-    moveImages,
-    nudgeImages,
+    updateObject,
+    moveObjects,
+    nudgeObjects,
     regenerateImage,
-    deleteImage,
+    deleteObjects,
     bringToFront,
     sendToBack,
-    duplicateImage,
+    duplicateObject,
     importObjects,
     undo,
     redo,
