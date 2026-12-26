@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import Konva from 'konva';
-import { CollageObject } from '../types';
+import { CollageObject, isArtworkObject } from '../types';
 import type { PointerToolHandlers } from './pointerTool';
 
 type MarqueeRect = { x: number; y: number; width: number; height: number };
@@ -83,13 +83,13 @@ export function useMarqueeSelect({
     // Cards are left out: a sweep over the artwork on a card is about the
     // artwork, and taking the frame along would drag it with the group.
     const overlapped = images
-      .filter((img) => {
-        if (img.kind === 'card') return false;
-        const node = stage.findOne(`#${img.id}`);
+      .filter((obj) => {
+        if (!isArtworkObject(obj)) return false;
+        const node = stage.findOne(`#${obj.id}`);
         const box = node?.getClientRect({ relativeTo: stage });
         return box ? Konva.Util.haveIntersection(rect, box) : false;
       })
-      .map((img) => img.id);
+      .map((obj) => obj.id);
 
     suppressNextClickRef.current = true;
     onSelect(overlapped);

@@ -1,11 +1,13 @@
 import { useRef, useCallback, useEffect, useState } from 'react';
 import Konva from 'konva';
+import { useCollageActions, useCollageState } from './context/useCollageContext';
+import { CollageProvider } from './context/CollageProvider';
 import { Canvas, type ViewportControls } from './components/Canvas';
 import { Toolbar } from './components/Toolbar';
 import { TextEditor, type TextEditorHandle } from './components/TextEditor';
 import { StickerGenerator } from './components/StickerGenerator';
 import { ImportChoiceDialog, ImportErrorDialog } from './components/ImportDialog';
-import { useCollage } from './hooks/useCollage';
+import { PLACEHOLDER_TEXT } from './hooks/useCollage';
 import { useImageLoader } from './hooks/useImageLoader';
 import { useCropDrawer } from './hooks/useCropDrawer';
 import { useBackgroundGeneration } from './hooks/useBackgroundGeneration';
@@ -15,42 +17,25 @@ import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { BgPromptEditPanel, BgStatusPanel } from './components/BackgroundStatus';
 import { localToStage } from './utils/geometry';
 import { CollageText } from './types';
-import { PLACEHOLDER_TEXT } from './hooks/useCollage';
 import { applyWordArtPreset } from './utils/wordArtPresets';
-import { cardSide } from './utils/cardPair';
 import './App.css';
 
-function App() {
+function CollageWorkspace() {
+  const { objects, selectedIds, selectedObject, tool, stagePosition, stageScale } = useCollageState();
   const {
-    images,
-    selectedIds,
     setSelectedIds,
-    tool,
     setTool,
-    stagePosition,
-    setStagePosition,
-    stageScale,
-    setStageScale,
     addImage,
     addBackground,
     addText,
-    addModel3D,
-    addCard,
-    addCardBack,
-    updateImage,
+    updateObject,
     regenerateImage,
-    moveImages,
-    nudgeImages,
-    deleteImage,
-    bringToFront,
-    sendToBack,
-    duplicateImage,
+    nudgeObjects,
+    deleteObjects,
     importObjects,
     undo,
     redo,
-    canUndo,
-    canRedo,
-  } = useCollage();
+  } = useCollageActions();
 
   const stageRef = useRef<Konva.Stage>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -73,21 +58,18 @@ function App() {
   const [regeneratingId, setRegeneratingId] = useState<string | null>(null);
   const { loadFromFiles, loadFromClipboard } = useImageLoader(addImage);
 
-  const regeneratingObj = regeneratingId ? images.find((obj) => obj.id === regeneratingId) : undefined;
+  const regeneratingObj = regeneratingId ? objects.find((obj) => obj.id === regeneratingId) : undefined;
   const regenerating =
     regeneratingObj?.kind === 'image' && regeneratingObj.generation
       ? { id: regeneratingObj.id, generation: regeneratingObj.generation }
       : null;
 
-  const selectedImage = selectedIds.length === 1 ? images.find((img) => img.id === selectedIds[0]) ?? null : null;
-  // The crop tool only ever targets images — narrow here so useCropDrawer
-  // (typed for CollageImage) never sees anything else. Checked positively:
-  // `kind !== 'text'` would quietly let every new object kind through.
-  const selectedImageOnly = selectedImage?.kind === 'image' ? selectedImage : null;
+  // The crop tool only ever targets images — narrow positively here.
+  const selectedImageOnly = selectedObject?.kind === 'image' ? selectedObject : null;
   const editingText: CollageText | null =
-    (images.find((obj): obj is CollageText => obj.kind === 'text' && obj.id === editingTextId) ?? null);
+    objects.find((obj): obj is CollageText => obj.kind === 'text' && obj.id === editingTextId) ?? null;
 
-  const bg = useBackgroundGeneration({ images, tool, setTool, stageRef, addBackground });
+  const bg = useBackgroundGeneration({ images: objects, tool, setTool, stageRef, addBackground });
   const {
     handleExportJPEG,
     handleExportPNGs,
@@ -98,13 +80,13 @@ function App() {
     dismissPrintNotice,
   } = useExports({
     stageRef,
-    images,
+    images: objects,
     selectedIds,
     stagePosition,
     stageScale,
   });
 
-  const importFlow = useImportFlow({ hasObjects: images.length > 0, importObjects });
+  const importFlow = useImportFlow({ hasObjects: objects.length > 0, importObjects });
 
   const cropDrawer = useCropDrawer({
     active: tool === 'crop',
@@ -122,7 +104,7 @@ function App() {
       height: selectedImageOnly.height,
     };
     const center = localToStage(rect.x + rect.width / 2, rect.y + rect.height / 2, selectedImageOnly);
-    updateImage(selectedImageOnly.id, {
+    updateObject(selectedImageOnly.id, {
       x: center.x,
       y: center.y,
       width: rect.width,
@@ -130,7 +112,7 @@ function App() {
       crop: { x: prevCrop.x + rect.x, y: prevCrop.y + rect.y, width: rect.width, height: rect.height },
     });
     setTool('select');
-  }, [selectedImageOnly, cropDrawer.committedRect, updateImage, setTool]);
+  }, [selectedImageOnly, cropDrawer.committedRect, updateObject, setTool]);
 
   const cancelCrop = useCallback(() => {
     setTool('select');
@@ -159,8 +141,8 @@ function App() {
   useKeyboardShortcuts({
     selectedIds,
     setTool,
-    deleteImage,
-    nudgeImages,
+    deleteImage: deleteObjects,
+    nudgeImages: nudgeObjects,
     undo,
     redo,
     setSpacePanning,
@@ -178,36 +160,6 @@ function App() {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  const handleClearMask = useCallback(
-    (id: string) => {
-      updateImage(id, { mask: undefined });
-    },
-    [updateImage]
-  );
-
-  const handleClearGradient = useCallback(
-    (id: string) => {
-      updateImage(id, { gradientMask: undefined });
-    },
-    [updateImage]
-  );
-
-  // A dragged image moves the whole selection if it's part of one, so
-  // dragging any selected image carries the rest of the group with it.
-  // Reads the selection through a ref so this stays one stable function —
-  // it's handed to every canvas node, and a new identity on each selection
-  // change would re-render all of them.
-  const selectedIdsRef = useRef(selectedIds);
-  selectedIdsRef.current = selectedIds;
-  const handleMoveSelected = useCallback(
-    (draggedId: string, dx: number, dy: number) => {
-      const current = selectedIdsRef.current;
-      const ids = current.includes(draggedId) ? current : [draggedId];
-      moveImages(ids, dx, dy);
-    },
-    [moveImages]
-  );
-
   // Placing text with the Text tool is a single click: create it with
   // placeholder words selected (so typing replaces them), switch back to
   // Select so the formatting toolbar shows up, and start typing on it.
@@ -223,30 +175,30 @@ function App() {
 
   const handleStartEditingText = useCallback(
     (id: string, caretIndex?: number) => {
-      const obj = images.find((o) => o.id === id);
+      const obj = objects.find((o) => o.id === id);
       if (obj?.kind !== 'text') return;
       const at = caretIndex ?? obj.text.length;
       setSelectedIds([id]);
       setEditing({ id, group: `text-edit:${++editSession.current}`, initial: { start: at, end: at } });
     },
-    [images, setSelectedIds]
+    [objects, setSelectedIds]
   );
 
   const handleEditTextChange = useCallback(
     (text: string) => {
-      if (editing) updateImage(editing.id, { text }, { group: editing.group });
+      if (editing) updateObject(editing.id, { text }, { group: editing.group });
     },
-    [editing, updateImage]
+    [editing, updateObject]
   );
 
   // Finishing leaves the text as typed — there's nothing to commit, it was
   // live all along. Text emptied out is removed, in the same undo step.
   const handleFinishEditing = useCallback(() => {
     if (!editing) return;
-    const obj = images.find((o) => o.id === editing.id);
-    if (obj?.kind === 'text' && obj.text.trim() === '') deleteImage(editing.id, { group: editing.group });
+    const obj = objects.find((o) => o.id === editing.id);
+    if (obj?.kind === 'text' && obj.text.trim() === '') deleteObjects(editing.id, { group: editing.group });
     setEditing(null);
-  }, [editing, images, deleteImage]);
+  }, [editing, objects, deleteObjects]);
 
   const handleEditPointer = useCallback((index: number, extend: boolean) => {
     editorRef.current?.place(index, extend);
@@ -260,37 +212,15 @@ function App() {
   return (
     <div className="app">
       <Toolbar
-        tool={tool}
-        selectedImage={selectedImage}
-        objects={images}
-        onSelect={setSelectedIds}
-        onToolChange={setTool}
         onUpload={handleUploadClick}
-        onAddModel3D={addModel3D}
-        onAddCard={addCard}
-        onAddCardBack={addCardBack}
-        selectedCardSide={selectedImage?.kind === 'card' ? cardSide(selectedImage, images) : null}
         onOpenStickerGenerator={() => setStickerGeneratorOpen(true)}
         visionDetail={bg.visionDetail}
         onVisionDetailChange={bg.setVisionDetail}
-        onUpdateImage={updateImage}
-        onDelete={deleteImage}
-        onUndo={undo}
-        onRedo={redo}
-        canUndo={canUndo}
-        canRedo={canRedo}
-        onBringToFront={bringToFront}
-        onSendToBack={sendToBack}
-        onDuplicate={duplicateImage}
-        onClearMask={handleClearMask}
-        onClearGradient={handleClearGradient}
         onExportJPEG={handleExportJPEG}
         onExportJSON={handleExportJSON}
         onExportHTML={handleExportHTML}
         onExportPNGs={handleExportPNGs}
         onExportCards={handleExportCards}
-        hasSelection={images.some((obj) => obj.kind !== 'card' && selectedIds.includes(obj.id))}
-        hasCards={images.some((obj) => obj.kind === 'card')}
         onImportJSON={importFlow.handleImportJSON}
         hasPendingCrop={cropDrawer.committedRect !== null}
         onApplyCrop={applyCrop}
@@ -299,16 +229,6 @@ function App() {
         onPickNextTextStyle={(preset) => setNextTextStyle({ name: preset.name, style: applyWordArtPreset(preset) })}
       />
       <Canvas
-        images={images}
-        selectedIds={selectedIds}
-        tool={tool}
-        stagePosition={stagePosition}
-        stageScale={stageScale}
-        onSelect={setSelectedIds}
-        onUpdateImage={updateImage}
-        onMoveSelected={handleMoveSelected}
-        onStagePositionChange={setStagePosition}
-        onStageScaleChange={setStageScale}
         onDrop={loadFromFiles}
         onPaste={loadFromClipboard}
         onAddText={handleAddText}
@@ -396,13 +316,21 @@ function App() {
       {importFlow.importError && (
         <ImportErrorDialog message={importFlow.importError} onClose={importFlow.handleImportErrorClose} />
       )}
-      {images.length === 0 && (
+      {objects.length === 0 && (
         <div className="empty-state">
           <p>Drop images here, paste from clipboard, or click upload</p>
           <p className="shortcut-hint">V = Select &middot; H = Pan &middot; Space = Hold to pan &middot; Scroll = Zoom</p>
         </div>
       )}
     </div>
+  );
+}
+
+function App() {
+  return (
+    <CollageProvider>
+      <CollageWorkspace />
+    </CollageProvider>
   );
 }
 

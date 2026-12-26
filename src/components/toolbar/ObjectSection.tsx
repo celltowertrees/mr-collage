@@ -1,9 +1,9 @@
-import { BLEND_MODES, BlendMode, CollageObject, ObjectChanges } from '../../types';
+import { ArtworkObject, BLEND_MODES, BlendMode, ObjectChanges } from '../../types';
+import { useCollageActions } from '../../context/useCollageContext';
 import {
   BringToFrontIcon, SendToBackIcon, DuplicateIcon, DeleteIcon, FlipHorizontalIcon, FlipVerticalIcon,
 } from '../ToolbarIcons';
 import { PopupMenu, PopupMenuItem, SliderField, ToolButton } from './primitives';
-import type { UpdateObject } from './types';
 
 function formatBlendModeLabel(mode: BlendMode): string {
   return mode
@@ -12,19 +12,11 @@ function formatBlendModeLabel(mode: BlendMode): string {
     .join(' ');
 }
 
-interface Props {
-  obj: CollageObject;
-  onUpdate: UpdateObject;
-  onBringToFront: (id: string) => void;
-  onSendToBack: (id: string) => void;
-  onDuplicate: (id: string) => void;
-  onDelete: (id: string) => void;
-}
-
-// What every kind of object has: opacity, rotation, blend mode, stacking,
-// duplicate/delete, and flipping.
-export function ObjectSection({ obj, onUpdate, onBringToFront, onSendToBack, onDuplicate, onDelete }: Props) {
-  const update = (changes: ObjectChanges, options?: { coalesce?: boolean }) => onUpdate(obj.id, changes, options);
+// What every kind of artwork object has: opacity, rotation, blend mode,
+// stacking, duplicate/delete, and flipping.
+export function ObjectSection({ obj }: { obj: ArtworkObject }) {
+  const { updateObject, bringToFront, sendToBack, duplicateObject, deleteObjects } = useCollageActions();
+  const update = (changes: ObjectChanges, options?: { coalesce?: boolean }) => updateObject(obj.id, changes, options);
 
   return (
     <div className="toolbar-section">
@@ -71,16 +63,16 @@ export function ObjectSection({ obj, onUpdate, onBringToFront, onSendToBack, onD
 
       <div className="toolbar-divider" />
 
-      <ToolButton onClick={() => onBringToFront(obj.id)} title="Bring to Front">
+      <ToolButton onClick={() => bringToFront(obj.id)} title="Bring to Front">
         <BringToFrontIcon />
       </ToolButton>
-      <ToolButton onClick={() => onSendToBack(obj.id)} title="Send to Back">
+      <ToolButton onClick={() => sendToBack(obj.id)} title="Send to Back">
         <SendToBackIcon />
       </ToolButton>
-      <ToolButton onClick={() => onDuplicate(obj.id)} title="Duplicate">
+      <ToolButton onClick={() => duplicateObject(obj.id)} title="Duplicate">
         <DuplicateIcon />
       </ToolButton>
-      <ToolButton danger onClick={() => onDelete(obj.id)} title="Delete">
+      <ToolButton danger onClick={() => deleteObjects(obj.id)} title="Delete">
         <DeleteIcon />
       </ToolButton>
       <div className="toolbar-divider" />

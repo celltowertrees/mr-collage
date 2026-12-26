@@ -1,58 +1,46 @@
 import { cardSizeText } from '../../utils/card';
-import { CARD_SIZES, CardSizeId, PRIMITIVE_SHAPES, PrimitiveShape, SHAPE_LABELS, Tool } from '../../types';
+import { CARD_SIZES, CardSizeId, PRIMITIVE_SHAPES, SHAPE_LABELS } from '../../types';
 import type { VisionDetail } from '../../services/openai';
 import { loadModelRenderer } from '../../utils/loadModelRenderer';
 import { features } from '../../featureFlags';
+import { useCollageActions, useCollageState } from '../../context/useCollageContext';
 import {
   SelectIcon, PanIcon, TextToolIcon, UploadIcon, UndoIcon, RedoIcon, SparkleIcon, BgGenIcon, CubeIcon, CardIcon,
 } from '../ToolbarIcons';
 import { PopupMenu, PopupMenuItem, ToolButton } from './primitives';
 
 interface Props {
-  tool: Tool;
-  onToolChange: (tool: Tool) => void;
   visionDetail: VisionDetail;
   onVisionDetailChange: (detail: VisionDetail) => void;
   onUpload: () => void;
   onOpenStickerGenerator: () => void;
-  onAddModel3D: (shape: PrimitiveShape) => void;
-  onAddCard: (sizeId: CardSizeId) => void;
-  onUndo: () => void;
-  onRedo: () => void;
-  canUndo: boolean;
-  canRedo: boolean;
 }
 
 // Always on screen: the tools, ways to add something, and undo/redo.
 export function ToolsSection({
-  tool,
-  onToolChange,
   visionDetail,
   onVisionDetailChange,
   onUpload,
   onOpenStickerGenerator,
-  onAddModel3D,
-  onAddCard,
-  onUndo,
-  onRedo,
-  canUndo,
-  canRedo,
 }: Props) {
+  const { tool, canUndo, canRedo } = useCollageState();
+  const { setTool, addModel3D, addCard, undo, redo } = useCollageActions();
+
   return (
     <div className="toolbar-section">
-      <ToolButton active={tool === 'select'} onClick={() => onToolChange('select')} title="Select (V)">
+      <ToolButton active={tool === 'select'} onClick={() => setTool('select')} title="Select (V)">
         <SelectIcon />
       </ToolButton>
-      <ToolButton active={tool === 'pan'} onClick={() => onToolChange('pan')} title="Pan (H)">
+      <ToolButton active={tool === 'pan'} onClick={() => setTool('pan')} title="Pan (H)">
         <PanIcon />
       </ToolButton>
-      <ToolButton active={tool === 'text'} onClick={() => onToolChange('text')} title="Text (T)">
+      <ToolButton active={tool === 'text'} onClick={() => setTool('text')} title="Text (T)">
         <TextToolIcon />
       </ToolButton>
       {features.backgroundGeneration && (
         <ToolButton
           active={tool === 'bg-rect'}
-          onClick={() => onToolChange(tool === 'bg-rect' ? 'select' : 'bg-rect')}
+          onClick={() => setTool(tool === 'bg-rect' ? 'select' : 'bg-rect')}
           title="Generate Background — draw a rectangle over the images to use as context"
         >
           <BgGenIcon />
@@ -103,7 +91,7 @@ export function ToolsSection({
               <PopupMenuItem
                 key={shape}
                 onClick={() => {
-                  onAddModel3D(shape);
+                  addModel3D(shape);
                   close();
                 }}
               >
@@ -119,7 +107,7 @@ export function ToolsSection({
             <PopupMenuItem
               key={sizeId}
               onClick={() => {
-                onAddCard(sizeId);
+                addCard(sizeId);
                 close();
               }}
             >
@@ -129,10 +117,10 @@ export function ToolsSection({
         }
       </PopupMenu>
       <div className="toolbar-divider" />
-      <ToolButton onClick={onUndo} disabled={!canUndo} title="Undo (Ctrl+Z)">
+      <ToolButton onClick={undo} disabled={!canUndo} title="Undo (Ctrl+Z)">
         <UndoIcon />
       </ToolButton>
-      <ToolButton onClick={onRedo} disabled={!canRedo} title="Redo (Ctrl+Shift+Z)">
+      <ToolButton onClick={redo} disabled={!canRedo} title="Redo (Ctrl+Shift+Z)">
         <RedoIcon />
       </ToolButton>
     </div>

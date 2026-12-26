@@ -1,5 +1,6 @@
-import { CardSide, CardSizeId, CollageObject, PrimitiveShape, Tool } from '../types';
+import { isArtworkObject } from '../types';
 import type { VisionDetail } from '../services/openai';
+import { useCollageState } from '../context/useCollageContext';
 import { ToolsSection } from './toolbar/ToolsSection';
 import { ObjectSection } from './toolbar/ObjectSection';
 import { TextSection, WordArtStylesButton } from './toolbar/TextSection';
@@ -9,43 +10,18 @@ import { CropSection, MaskSection } from './toolbar/MaskSection';
 import { ShadowSection, VignetteSection } from './toolbar/EffectSections';
 import { ExportSection } from './toolbar/ExportSection';
 import { CardSection } from './toolbar/CardSection';
-import { imagePrintDpi, lowResImagesOnCard, lowResOnAnyCard, PRINT_DPI_LOW, PRINT_DPI_VERY_LOW } from '../utils/printQuality';
-import type { UpdateObject } from './toolbar/types';
+import { imagePrintDpi, lowResOnAnyCard, PRINT_DPI_LOW, PRINT_DPI_VERY_LOW } from '../utils/printQuality';
 
 interface ToolbarProps {
-  tool: Tool;
-  selectedImage: CollageObject | null;
-  // Everything on the canvas, for checking print resolution against cards.
-  objects: CollageObject[];
-  onSelect: (ids: string[]) => void;
-  onToolChange: (tool: Tool) => void;
   onUpload: () => void;
-  onAddModel3D: (shape: PrimitiveShape) => void;
-  onAddCard: (sizeId: CardSizeId) => void;
-  onAddCardBack: (frontId: string) => void;
-  // Which side of a front/back pair the selected card is, if it's paired.
-  selectedCardSide: CardSide | null;
   onOpenStickerGenerator: () => void;
   visionDetail: VisionDetail;
   onVisionDetailChange: (detail: VisionDetail) => void;
-  onUpdateImage: UpdateObject;
-  onDelete: (id: string) => void;
-  onUndo: () => void;
-  onRedo: () => void;
-  canUndo: boolean;
-  canRedo: boolean;
-  onBringToFront: (id: string) => void;
-  onSendToBack: (id: string) => void;
-  onDuplicate: (id: string) => void;
-  onClearMask: (id: string) => void;
-  onClearGradient: (id: string) => void;
   onExportJPEG: () => void;
   onExportJSON: () => void;
   onExportHTML: () => void;
   onExportPNGs: () => void;
   onExportCards: (ids?: string[]) => void;
-  hasSelection: boolean;
-  hasCards: boolean;
   onImportJSON: () => void;
   hasPendingCrop: boolean;
   onApplyCrop: () => void;
@@ -56,35 +32,26 @@ interface ToolbarProps {
 }
 
 export function Toolbar(props: ToolbarProps) {
-  const { tool, selectedImage: selected, onToolChange, onUpdateImage } = props;
-  // Shape mask/crop/vignette only ever apply to images (there's no real case
-  // for clipping or vignetting a text object, or a 3D object, the way there is
-  // for a photo); shadow/blend mode/flip/gradient fade apply to every kind;
-  // text formatting and the 3D controls only ever apply to their own kind.
-  // Each check is positive, so a future kind has to opt in to a control
-  // rather than inheriting it by accident.
+  const { tool, selectedObject: selected, objects } = useCollageState();
+  // Shape mask/crop/vignette only ever apply to images; shadow/blend
+  // mode/flip/gradient fade apply to every artwork kind; text formatting and
+  // 3D controls only ever apply to their own kind. Each check is positive so a
+  // future kind has to opt in rather than inheriting controls by accident.
+  const artwork = selected && isArtworkObject(selected) ? selected : null;
   const image = selected?.kind === 'image' ? selected : null;
   const text = selected?.kind === 'text' ? selected : null;
   const model = selected?.kind === 'model3d' ? selected : null;
   const card = selected?.kind === 'card' ? selected : null;
-  const imageDpi = image && lowResOnAnyCard(image, props.objects) ? imagePrintDpi(image) : null;
+  const imageDpi = image && lowResOnAnyCard(image, objects) ? imagePrintDpi(image) : null;
 
   return (
     <div className="toolbar">
       <div className="toolbar-title">Mr. Collage</div>
       <ToolsSection
-        tool={tool}
-        onToolChange={onToolChange}
         visionDetail={props.visionDetail}
         onVisionDetailChange={props.onVisionDetailChange}
         onUpload={props.onUpload}
         onOpenStickerGenerator={props.onOpenStickerGenerator}
-        onAddModel3D={props.onAddModel3D}
-        onAddCard={props.onAddCard}
-        onUndo={props.onUndo}
-        onRedo={props.onRedo}
-        canUndo={props.canUndo}
-        canRedo={props.canRedo}
       />
 
       {tool === 'text' && !text && (
@@ -96,29 +63,11 @@ export function Toolbar(props: ToolbarProps) {
         </div>
       )}
 
-      {card && tool !== 'pan' && (
-        <CardSection
-          card={card}
-          side={props.selectedCardSide}
-          onAddBack={props.onAddCardBack}
-          onUpdate={onUpdateImage}
-          onExport={(id) => props.onExportCards([id])}
-          onDelete={props.onDelete}
-          lowRes={lowResImagesOnCard(card, props.objects)}
-          onSelectImages={props.onSelect}
-        />
-      )}
+      {card && tool !== 'pan' && <CardSection card={card} onExport={(id) => props.onExportCards([id])} />}
 
-      {selected && !card && tool !== 'pan' && (
+      {artwork && tool !== 'pan' && (
         <>
-          <ObjectSection
-            obj={selected}
-            onUpdate={onUpdateImage}
-            onBringToFront={props.onBringToFront}
-            onSendToBack={props.onSendToBack}
-            onDuplicate={props.onDuplicate}
-            onDelete={props.onDelete}
-          />
+          <ObjectSection obj={artwork} />
           {imageDpi !== null && (
             <div className="toolbar-section">
               <span
@@ -129,26 +78,18 @@ export function Toolbar(props: ToolbarProps) {
               </span>
             </div>
           )}
-          {text && <TextSection text={text} onUpdate={onUpdateImage} />}
-          {model && <Model3DSection model={model} tool={tool} onToolChange={onToolChange} onUpdate={onUpdateImage} />}
-          <MaskSection
-            obj={selected}
-            tool={tool}
-            onToolChange={onToolChange}
-            onClearMask={props.onClearMask}
-            onClearGradient={props.onClearGradient}
-          />
+          {text && <TextSection text={text} />}
+          {model && <Model3DSection model={model} />}
+          <MaskSection obj={artwork} />
           {image && (
             <CropSection
-              tool={tool}
-              onToolChange={onToolChange}
               hasPendingCrop={props.hasPendingCrop}
               onApplyCrop={props.onApplyCrop}
               onCancelCrop={props.onCancelCrop}
             />
           )}
-          <ShadowSection obj={selected} onUpdate={onUpdateImage} />
-          {image && <VignetteSection image={image} onUpdate={onUpdateImage} />}
+          <ShadowSection obj={artwork} />
+          {image && <VignetteSection image={image} />}
         </>
       )}
 
@@ -159,8 +100,6 @@ export function Toolbar(props: ToolbarProps) {
         onExportHTML={props.onExportHTML}
         onExportPNGs={props.onExportPNGs}
         onExportCards={() => props.onExportCards()}
-        hasSelection={props.hasSelection}
-        hasCards={props.hasCards}
       />
     </div>
   );

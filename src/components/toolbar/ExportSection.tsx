@@ -1,3 +1,5 @@
+import { isArtworkObject, isCardObject } from '../../types';
+import { useCollageState } from '../../context/useCollageContext';
 import { ToolButton } from './primitives';
 
 interface Props {
@@ -7,8 +9,6 @@ interface Props {
   onExportHTML: () => void;
   onExportPNGs: () => void;
   onExportCards: () => void;
-  hasSelection: boolean;
-  hasCards: boolean;
 }
 
 export function ExportSection({
@@ -18,9 +18,11 @@ export function ExportSection({
   onExportHTML,
   onExportPNGs,
   onExportCards,
-  hasSelection,
-  hasCards,
 }: Props) {
+  const { objects, selectedIds } = useCollageState();
+  const hasSelection = objects.some((obj) => isArtworkObject(obj) && selectedIds.includes(obj.id));
+  const hasCards = objects.some(isCardObject);
+
   return (
     <div className="toolbar-section toolbar-right">
       <ToolButton onClick={onImportJSON} title="Import ICP JSON" variant="accent">

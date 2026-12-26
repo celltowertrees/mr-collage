@@ -7,12 +7,11 @@ import {
   Model3DTexture,
   TEXTURE_PRESETS,
   TexturePreset,
-  Tool,
 } from '../../types';
+import { useCollageActions, useCollageState } from '../../context/useCollageContext';
 import { fileToTextureDataURL } from '../../utils/textureImage';
 import { Rotate3DIcon, LightIcon } from '../ToolbarIcons';
 import { PopupMenu, PopupMenuItem, SliderField, ToolButton, type PopupMenuHandle } from './primitives';
-import type { UpdateObject } from './types';
 
 const TEXTURE_LABELS: Record<TexturePreset | 'none' | 'image', string> = {
   none: 'No Texture',
@@ -25,16 +24,11 @@ const TEXTURE_LABELS: Record<TexturePreset | 'none' | 'image', string> = {
   image: 'Custom Image',
 };
 
-interface Props {
-  model: CollageModel3D;
-  tool: Tool;
-  onToolChange: (tool: Tool) => void;
-  onUpdate: UpdateObject;
-}
-
 // A 3D object's own controls: orbiting, the directional light, and its
 // surface (colour, texture, metalness, roughness).
-export function Model3DSection({ model, tool, onToolChange, onUpdate }: Props) {
+export function Model3DSection({ model }: { model: CollageModel3D }) {
+  const { tool } = useCollageState();
+  const { setTool, updateObject } = useCollageActions();
   const textureMenuRef = useRef<PopupMenuHandle>(null);
   const textureFileRef = useRef<HTMLInputElement>(null);
   const [textureError, setTextureError] = useState<string | null>(null);
@@ -42,17 +36,17 @@ export function Model3DSection({ model, tool, onToolChange, onUpdate }: Props) {
   // Lighting and material are continuous adjustments, so they coalesce into a
   // single undo step the same way the opacity and shadow sliders do.
   const updateLight = (changes: Partial<DirectionalLightData>) => {
-    onUpdate(model.id, { light: { ...model.light, ...changes } }, { coalesce: true });
+    updateObject(model.id, { light: { ...model.light, ...changes } }, { coalesce: true });
   };
 
   const updateMaterial = (changes: Partial<Model3DMaterial>) => {
-    onUpdate(model.id, { material: { ...model.material, ...changes } }, { coalesce: true });
+    updateObject(model.id, { material: { ...model.material, ...changes } }, { coalesce: true });
   };
 
   // Choosing a texture is discrete, so it gets its own undo step rather than
   // coalescing into whatever slider was last touched.
   const setTexture = (texture: Model3DTexture | undefined) => {
-    onUpdate(model.id, { material: { ...model.material, texture } });
+    updateObject(model.id, { material: { ...model.material, texture } });
     textureMenuRef.current?.close();
   };
 
@@ -73,13 +67,13 @@ export function Model3DSection({ model, tool, onToolChange, onUpdate }: Props) {
       <div className="toolbar-section">
         <ToolButton
           active={tool === 'rotate3d'}
-          onClick={() => onToolChange(tool === 'rotate3d' ? 'select' : 'rotate3d')}
+          onClick={() => setTool(tool === 'rotate3d' ? 'select' : 'rotate3d')}
           title="3D Rotate (R)"
         >
           <Rotate3DIcon />
         </ToolButton>
         <ToolButton
-          onClick={() => onUpdate(model.id, { rotation3D: { ...DEFAULT_ROTATION_3D } })}
+          onClick={() => updateObject(model.id, { rotation3D: { ...DEFAULT_ROTATION_3D } })}
           title="Reset 3D Rotation"
           variant="pill"
         >
