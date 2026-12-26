@@ -1,0 +1,110 @@
+/* Global layout, scrollbars, canvas shell, and canvas-anchored overlays. */
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  overflow: hidden;
+  background: var(--canvas-bg);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+/* Scrollbars */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #d4d4d8;
+  border-radius: 6px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #a1a1aa;
+}
+
+.app {
+  width: 100vw;
+  height: 100vh;
+  position: relative;
+}
+
+.canvas-container {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+/* Empty state */
+.empty-state {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  color: var(--empty-state-color);
+  font-family: var(--toolbar-font);
+  pointer-events: none;
+  user-select: none;
+}
+
+.empty-state p {
+  font-size: 16px;
+  margin-bottom: 8px;
+}
+
+.shortcut-hint {
+  font-size: 12px !important;
+  opacity: 0.6;
+}
+
+/* The keyboard target for on-canvas text editing. Invisible: the letters and
+   caret are drawn on the canvas itself. 16px keeps iOS from zooming in. */
+.text-edit-overlay {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  margin: 0;
+  opacity: 0;
+  resize: none;
+  overflow: hidden;
+  white-space: pre;
+  font-size: 16px;
+  pointer-events: none;
+  z-index: 150;
+}
+
+/* Hung off the bottom-right corner of a selected generated image: the
+   anchor point is that corner, and the button sits just below it,
+   right-aligned. */
+.regenerate-btn {
+  position: absolute;
+  transform: translate(-100%, 8px);
+  padding: 4px 10px;
+  border: 1px solid var(--accent-border);
+  border-radius: var(--btn-radius);
+  background: var(--accent);
+  color: var(--accent-text);
+  font-family: var(--toolbar-font);
+  font-size: var(--toolbar-font-size);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+
+.regenerate-btn:hover {
+  background: var(--accent-hover);
+}

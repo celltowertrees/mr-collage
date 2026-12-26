@@ -6,8 +6,7 @@ import { features } from '../../featureFlags';
 import {
   SelectIcon, PanIcon, TextToolIcon, UploadIcon, UndoIcon, RedoIcon, SparkleIcon, BgGenIcon, CubeIcon, CardIcon,
 } from '../ToolbarIcons';
-import { ToolButton } from './primitives';
-import { usePopupMenu } from './usePopupMenu';
+import { PopupMenu, PopupMenuItem, ToolButton } from './primitives';
 
 interface Props {
   tool: Tool;
@@ -39,9 +38,6 @@ export function ToolsSection({
   canUndo,
   canRedo,
 }: Props) {
-  const shapeMenu = usePopupMenu();
-  const cardMenu = usePopupMenu();
-
   return (
     <div className="toolbar-section">
       <ToolButton active={tool === 'select'} onClick={() => onToolChange('select')} title="Select (V)">
@@ -75,7 +71,7 @@ export function ToolsSection({
                 d === 'auto' ? 'Auto — OpenAI decides based on image size' :
                                'High — detailed, slower, more accurate'
               }
-              className="export-btn"
+              variant="pill"
             >
               {d.charAt(0).toUpperCase() + d.slice(1)}
             </ToolButton>
@@ -91,79 +87,47 @@ export function ToolsSection({
         <SparkleIcon />
       </ToolButton>
       {features.model3d && (
-        <div className="blend-mode-field">
-          <ToolButton
-            ref={shapeMenu.buttonRef}
-            onClick={() => {
-              if (!shapeMenu.toggle()) return;
-              // Fetch the renderer (three.js is lazy-loaded) and pay the WebGL
-              // context + shader compile now, while the menu is open, instead
-              // of inside the click that places the object.
-              loadModelRenderer().then((renderer) => renderer.warmUpModelRenderer(), () => {});
-            }}
-            title="Add 3D Object"
-            active={!!shapeMenu.pos}
-          >
-            <CubeIcon />
-          </ToolButton>
-          {shapeMenu.pos && (
-            <div
-              ref={shapeMenu.menuRef}
-              className="blend-mode-popup shape-picker-popup"
-              role="menu"
-              style={{ top: shapeMenu.pos.top, left: shapeMenu.pos.left }}
-            >
-              {PRIMITIVE_SHAPES.map((shape) => (
-                <button
-                  key={shape}
-                  role="menuitem"
-                  className="blend-mode-option"
-                  onClick={() => {
-                    onAddModel3D(shape);
-                    shapeMenu.close();
-                  }}
-                >
-                  {SHAPE_LABELS[shape]}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-      <div className="blend-mode-field">
-        <ToolButton
-          ref={cardMenu.buttonRef}
-          onClick={() => cardMenu.toggle()}
-          title="Add Card"
-          active={!!cardMenu.pos}
+        <PopupMenu
+          title="Add 3D Object"
+          trigger={<CubeIcon />}
+          popupClassName="toolbar-menu-compact"
+          onOpen={() => {
+            // Fetch the renderer (three.js is lazy-loaded) and pay the WebGL
+            // context + shader compile now, while the menu is open, instead
+            // of inside the click that places the object.
+            loadModelRenderer().then((renderer) => renderer.warmUpModelRenderer(), () => {});
+          }}
         >
-          <CardIcon />
-        </ToolButton>
-        {cardMenu.pos && (
-          <div
-            ref={cardMenu.menuRef}
-            className="blend-mode-popup"
-            role="menu"
-            style={{ top: cardMenu.pos.top, left: cardMenu.pos.left }}
-          >
-            {(Object.keys(CARD_SIZES) as CardSizeId[]).map((sizeId) => {
-              return (
-                <button
-                  key={sizeId}
-                  role="menuitem"
-                  className="blend-mode-option"
-                  onClick={() => {
-                    onAddCard(sizeId);
-                    cardMenu.close();
-                  }}
-                >
-                  {CARD_SIZES[sizeId].label} ({cardSizeText(sizeId)})
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </div>
+          {(close) =>
+            PRIMITIVE_SHAPES.map((shape) => (
+              <PopupMenuItem
+                key={shape}
+                onClick={() => {
+                  onAddModel3D(shape);
+                  close();
+                }}
+              >
+                {SHAPE_LABELS[shape]}
+              </PopupMenuItem>
+            ))
+          }
+        </PopupMenu>
+      )}
+      <PopupMenu title="Add Card" trigger={<CardIcon />}>
+        {(close) =>
+          (Object.keys(CARD_SIZES) as CardSizeId[]).map((sizeId) => (
+            <PopupMenuItem
+              key={sizeId}
+              onClick={() => {
+                onAddCard(sizeId);
+                close();
+              }}
+            >
+              {CARD_SIZES[sizeId].label} ({cardSizeText(sizeId)})
+            </PopupMenuItem>
+          ))
+        }
+      </PopupMenu>
       <div className="toolbar-divider" />
       <ToolButton onClick={onUndo} disabled={!canUndo} title="Undo (Ctrl+Z)">
         <UndoIcon />
