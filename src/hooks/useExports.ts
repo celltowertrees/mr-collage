@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import Konva from 'konva';
 import { exportToICP, exportToStaticHTML } from '../store';
 import { loadModelRenderer } from '../utils/loadModelRenderer';
@@ -14,6 +14,7 @@ import {
 } from '../utils/stageCapture';
 import { cardExportSize, cardPaperId, cardPrintSizeIn, cardRect } from '../utils/card';
 import { cardExportFilenames, expandCardPairs } from '../utils/cardPair';
+import { lowResImagesOnCard, PRINT_DPI_LOW } from '../utils/printQuality';
 import { setPngDpi } from '../utils/pngDpi';
 import { setJpegDpi } from '../utils/jpegDpi';
 import { jpegToPdf } from '../utils/jpegPdf';
@@ -50,10 +51,35 @@ async function encodeCard(canvas: HTMLCanvasElement, card: CollageCard, format: 
   return new Blob([pdf], { type: 'application/pdf' });
 }
 
+// Formats a post-export notice for any exported cards that contain low-res
+// images, naming each card the way its exported filename does.
+export function buildCardPrintNotice(
+  targets: readonly CollageCard[],
+  names: ReadonlyMap<string, string>,
+  objects: CollageObject[]
+): string | null {
+  const soft = targets
+    .map((card) => ({ name: names.get(card.id) ?? card.name, lowRes: lowResImagesOnCard(card, objects) }))
+    .filter(({ lowRes }) => lowRes.length > 0);
+  if (soft.length === 0) return null;
+  return (
+    soft
+      .map(
+        ({ name, lowRes }) =>
+          `${name} has ${lowRes.length} ${lowRes.length === 1 ? 'image' : 'images'} below ${PRINT_DPI_LOW}dpi (softest ${Math.round(lowRes[0].dpi)}dpi).`
+      )
+      .join(' ') + " It's exported, but may look soft in print."
+  );
+}
+
 // Every way the collage leaves the app: a JPEG of the whole thing, a PNG per
 // selected object, a print-ready PNG/JPEG/PDF per card, ICP JSON, and a self-contained
 // static HTML page.
 export function useExports({ stageRef, images, selectedIds, stagePosition, stageScale }: Options) {
+  // Exports never block on resolution, but a card about to print soft says so
+  // once the file is on its way.
+  const [printNotice, setPrintNotice] = useState<string | null>(null);
+  const dismissPrintNotice = useCallback(() => setPrintNotice(null), []);
   const handleExportJPEG = useCallback(() => {
     const stage = stageRef.current;
     if (!stage || images.length === 0) return;
@@ -145,6 +171,7 @@ export function useExports({ stageRef, images, selectedIds, stagePosition, stage
     const wanted = ids ? expandCardPairs(ids, images) : null;
     const targets = wanted ? allCards.filter((card) => wanted.includes(card.id)) : allCards;
     const names = cardExportFilenames(images);
+    setPrintNotice(buildCardPrintNotice(targets, names, images));
     if (targets.length === 0) return;
 
     const layer = stage.findOne<Konva.Layer>('.content')!;
@@ -258,5 +285,13 @@ export function useExports({ stageRef, images, selectedIds, stagePosition, stage
     downloadBlob(new Blob([html], { type: 'text/html' }), 'collage.html');
   }, [images, stagePosition, stageScale, stageRef]);
 
-  return { handleExportJPEG, handleExportPNGs, handleExportCards, handleExportJSON, handleExportHTML };
+  return {
+    handleExportJPEG,
+    handleExportPNGs,
+    handleExportCards,
+    handleExportJSON,
+    handleExportHTML,
+    printNotice,
+    dismissPrintNotice,
+  };
 }

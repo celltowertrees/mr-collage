@@ -1,8 +1,8 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useCallback } from 'react';
 import Konva from 'konva';
 import { GradientMask, CollageObject } from '../types';
 import { stageToImageLocal, localToStage } from '../utils/geometry';
-import { useStagePointer } from './useStagePointer';
+import { useLocalDrag, type LocalPoint } from './useLocalDrag';
 
 interface UseGradientMaskDrawerProps {
   active: boolean;
@@ -11,70 +11,38 @@ interface UseGradientMaskDrawerProps {
   onChange: (imageId: string, gradientMask: GradientMask) => void;
 }
 
+// A gradient line is only drawn from scratch when the object doesn't already
+// have one — once it exists, its draggable endpoint handles adjust it.
+const canDrawFreshGradient = (obj: CollageObject) => !obj.gradientMask;
+
 export function useGradientMaskDrawer({
   active,
   targetImage,
   stageRef,
   onChange,
 }: UseGradientMaskDrawerProps) {
-  const [drawing, setDrawing] = useState(false);
-  const [startPoint, setStartPoint] = useState<{ x: number; y: number } | null>(null);
-  const [currentPoint, setCurrentPoint] = useState<{ x: number; y: number } | null>(null);
-
-  // Reset in-progress drawing when the tool is toggled off or the selected
-  // image changes — an existing gradientMask on the image is left alone,
-  // since it's edited afterward via its own handles, not by redrawing here.
-  useEffect(() => {
-    setDrawing(false);
-    setStartPoint(null);
-    setCurrentPoint(null);
-  }, [active, targetImage?.id]);
-
-  const getStagePointer = useStagePointer(stageRef);
-
-  const handleMouseDown = useCallback(
-    (e: Konva.KonvaEventObject<MouseEvent>) => {
-      // A gradient line is only drawn from scratch when the image doesn't
-      // already have one — once it exists, its own draggable endpoint
-      // handles are how it gets adjusted (see getHandles/handleHandleDrag).
-      if (!targetImage || !active || targetImage.gradientMask) return;
-      const pt = getStagePointer();
-      if (!pt) return;
-      e.evt.preventDefault();
-      const local = stageToImageLocal(pt.x, pt.y, targetImage);
-      setStartPoint(local);
-      setCurrentPoint(local);
-      setDrawing(true);
+  const handleCommit = useCallback(
+    (obj: CollageObject, start: LocalPoint, end: LocalPoint) => {
+      if (Math.hypot(end.x - start.x, end.y - start.y) < 5) return;
+      onChange(obj.id, { start, end });
     },
-    [active, targetImage, getStagePointer]
+    [onChange]
   );
 
-  const handleMouseMove = useCallback(() => {
-    if (!targetImage || !active || !drawing || !startPoint) return;
-    const pt = getStagePointer();
-    if (!pt) return;
-    setCurrentPoint(stageToImageLocal(pt.x, pt.y, targetImage));
-  }, [active, targetImage, drawing, startPoint, getStagePointer]);
-
-  const handleMouseUp = useCallback(() => {
-    if (!targetImage || !drawing || !startPoint || !currentPoint) return;
-    setDrawing(false);
-    setStartPoint(null);
-    setCurrentPoint(null);
-
-    const dx = currentPoint.x - startPoint.x;
-    const dy = currentPoint.y - startPoint.y;
-    if (Math.hypot(dx, dy) < 5) return;
-
-    onChange(targetImage.id, { start: startPoint, end: currentPoint });
-  }, [targetImage, drawing, startPoint, currentPoint, onChange]);
+  const drag = useLocalDrag({
+    active,
+    target: targetImage,
+    stageRef,
+    canStart: canDrawFreshGradient,
+    onCommit: handleCommit,
+  });
 
   const getPreviewLine = useCallback((): { points: number[] } | null => {
-    if (!targetImage || !drawing || !startPoint || !currentPoint) return null;
-    const a = localToStage(startPoint.x, startPoint.y, targetImage);
-    const b = localToStage(currentPoint.x, currentPoint.y, targetImage);
+    if (!targetImage || !drag.drawing || !drag.startPoint || !drag.currentPoint) return null;
+    const a = localToStage(drag.startPoint.x, drag.startPoint.y, targetImage);
+    const b = localToStage(drag.currentPoint.x, drag.currentPoint.y, targetImage);
     return { points: [a.x, a.y, b.x, b.y] };
-  }, [targetImage, drawing, startPoint, currentPoint]);
+  }, [targetImage, drag.drawing, drag.startPoint, drag.currentPoint]);
 
   const getHandles = useCallback((): {
     start: { x: number; y: number };
@@ -98,9 +66,9 @@ export function useGradientMaskDrawer({
   );
 
   return {
-    handleMouseDown,
-    handleMouseMove,
-    handleMouseUp,
+    handleMouseDown: drag.handleMouseDown,
+    handleMouseMove: drag.handleMouseMove,
+    handleMouseUp: drag.handleMouseUp,
     getPreviewLine,
     getHandles,
     handleHandleDrag,

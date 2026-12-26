@@ -17,12 +17,12 @@ async function addShape(page: Page, shape: string) {
   await page.getByTitle('Add 3D Object').click();
   await page.getByRole('menuitem', { name: shape, exact: true }).click();
   await expect(page.getByTitle('Bring to Front')).toBeVisible();
-  await expect.poll(async () => (await readState(page)).images.at(-1)?.kind).toBe('model3d');
+  await expect.poll(async () => (await readState(page)).images?.at(-1)?.kind).toBe('model3d');
   return getCanvasCenter(page);
 }
 
 function lastObject(page: Page) {
-  return readState(page).then((s) => s.images.at(-1));
+  return readState(page).then((s) => s.images?.at(-1));
 }
 
 // Saves are debounced by SAVE_DEBOUNCE_MS in useCollage, so the tail of a

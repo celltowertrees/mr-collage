@@ -1,5 +1,6 @@
 import { useRef, useState, useCallback } from 'react';
 import Konva from 'konva';
+import { useStagePointer } from './useStagePointer';
 
 export interface BgRect {
   x: number;
@@ -19,45 +20,32 @@ const MIN_SIZE = 20;
 export function useBgRectDrawer({ active, stageRef, onComplete }: UseBgRectDrawerOptions) {
   const startRef = useRef<{ x: number; y: number } | null>(null);
   const [previewRect, setPreviewRect] = useState<BgRect | null>(null);
-
-  const toContent = (pointer: { x: number; y: number }) => {
-    const stage = stageRef.current;
-    if (!stage) return pointer;
-    return {
-      x: (pointer.x - stage.x()) / stage.scaleX(),
-      y: (pointer.y - stage.y()) / stage.scaleY(),
-    };
-  };
+  const getStagePointer = useStagePointer(stageRef);
 
   const handleMouseDown = useCallback(
     (e: Konva.KonvaEventObject<MouseEvent>) => {
       if (!active) return;
-      const stage = stageRef.current;
-      const pointer = stage?.getPointerPosition();
-      if (!pointer) return;
+      const pt = getStagePointer();
+      if (!pt) return;
       e.cancelBubble = true;
-      startRef.current = toContent(pointer);
+      startRef.current = pt;
       setPreviewRect(null);
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [active, stageRef]
+    [active, getStagePointer]
   );
 
   const handleMouseMove = useCallback(() => {
     if (!active || !startRef.current) return;
-    const stage = stageRef.current;
-    const pointer = stage?.getPointerPosition();
-    if (!pointer) return;
+    const cur = getStagePointer();
+    if (!cur) return;
     const start = startRef.current;
-    const cur = toContent(pointer);
     setPreviewRect({
       x: Math.min(start.x, cur.x),
       y: Math.min(start.y, cur.y),
       width: Math.abs(cur.x - start.x),
       height: Math.abs(cur.y - start.y),
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, stageRef]);
+  }, [active, getStagePointer]);
 
   const handleMouseUp = useCallback(() => {
     if (!active || !startRef.current) return;
@@ -65,11 +53,8 @@ export function useBgRectDrawer({ active, stageRef, onComplete }: UseBgRectDrawe
     startRef.current = null;
     setPreviewRect(null);
 
-    const stage = stageRef.current;
-    const pointer = stage?.getPointerPosition();
-    if (!pointer) return;
-
-    const cur = toContent(pointer);
+    const cur = getStagePointer();
+    if (!cur) return;
     const rect: BgRect = {
       x: Math.min(start.x, cur.x),
       y: Math.min(start.y, cur.y),
@@ -79,8 +64,7 @@ export function useBgRectDrawer({ active, stageRef, onComplete }: UseBgRectDrawe
     if (rect.width > MIN_SIZE && rect.height > MIN_SIZE) {
       onComplete(rect);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, stageRef, onComplete]);
+  }, [active, getStagePointer, onComplete]);
 
   return { handleMouseDown, handleMouseMove, handleMouseUp, previewRect };
 }

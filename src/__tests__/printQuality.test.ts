@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CollageCard, CollageImage, CollageText } from '../types';
 import { imagePrintDpi, lowResImagesOnCard, PRINT_DPI_LOW } from '../utils/printQuality';
+import { buildCardPrintNotice } from '../hooks/useExports';
 
 // Maps to CLAUDE.md → "Low-Resolution Print Warnings"
 
@@ -102,5 +103,21 @@ describe('lowResImagesOnCard', () => {
     const a = image({ id: 'a', scaleX: 0.8, scaleY: 0.8 });
     const b = image({ id: 'b', scaleX: 1.5, scaleY: 1.5 });
     expect(lowResImagesOnCard(card, [card, a, text, b]).map((r) => r.image.id)).toEqual(['b', 'a']);
+  });
+});
+
+describe('buildCardPrintNotice', () => {
+  it('returns null when every exported card is sharp', () => {
+    const names = new Map([[card.id, 'card-1-4x6in.png']]);
+    expect(buildCardPrintNotice([card], names, [card, image()])).toBeNull();
+  });
+
+  it('names each soft card using its export filename and softest dpi', () => {
+    const soft = image({ id: 'soft', scaleX: 1, scaleY: 1 });
+    const names = new Map([[card.id, 'card-1-4x6in.png']]);
+    const notice = buildCardPrintNotice([card], names, [card, soft]);
+    expect(notice).toContain('card-1-4x6in.png');
+    expect(notice).toContain('1 image below 150dpi');
+    expect(notice).toContain('100dpi');
   });
 });
