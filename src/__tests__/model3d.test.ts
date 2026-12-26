@@ -197,6 +197,23 @@ describe('3D object textures', () => {
     expect(loaded?.images[0]).toEqual(model);
   });
 
+  it('overwrites an uploaded texture blob when replaced on the same model id', async () => {
+    const firstSrc = `data:image/png;base64,${'A'.repeat(128)}`;
+    const secondSrc = `data:image/png;base64,${'B'.repeat(128)}`;
+    const first = makeModel({
+      material: { color: '#ffffff', metalness: 0, roughness: 1, texture: { source: 'image', src: firstSrc, repeat: 1 } },
+    });
+    const second = makeModel({
+      material: { color: '#ffffff', metalness: 0, roughness: 1, texture: { source: 'image', src: secondSrc, repeat: 2 } },
+    });
+
+    await saveState({ images: [first], stagePosition: { x: 0, y: 0 }, stageScale: 1 });
+    await saveState({ images: [second], stagePosition: { x: 0, y: 0 }, stageScale: 1 });
+
+    const loaded = await loadState();
+    expect(loaded?.images[0]).toEqual(second);
+  });
+
   it('keeps the object, minus its texture, when the texture blob is gone', async () => {
     const src = `data:image/png;base64,${'A'.repeat(64)}`;
     const model = makeModel({

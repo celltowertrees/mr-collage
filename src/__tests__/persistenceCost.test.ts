@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { IDBDatabase, IDBFactory, IDBKeyRange, IDBObjectStore } from 'fake-indexeddb';
 import { loadState, saveState } from '../store';
 import { idbGetMany } from '../store/db';
-import { CanvasState, CollageImage } from '../types';
+import { CanvasState, CollageImage, CollageModel3D } from '../types';
 
 beforeEach(() => {
   globalThis.indexedDB = new IDBFactory();
@@ -100,6 +100,43 @@ describe('saveState cost', () => {
     const loaded = await loadState();
     expect(loaded?.images.map((i) => i.id).sort()).toEqual(['a', 'b']);
     expect((loaded?.images.find((i) => i.id === 'b') as CollageImage).src).toBe(b.src);
+  });
+
+  it('rewrites a 3D texture blob only when its image changes, not on metadata edits', async () => {
+    const makeTexturedModel = (src: string, rotation = 0): CollageModel3D => ({
+      kind: 'model3d',
+      id: 'model-1',
+      shape: 'cube',
+      x: 0,
+      y: 0,
+      width: 200,
+      height: 200,
+      rotation,
+      scaleX: 1,
+      scaleY: 1,
+      opacity: 1,
+      zIndex: 1,
+      name: 'Cube',
+      rotation3D: { x: 0, y: 0, z: 0 },
+      light: { azimuth: 45, elevation: 40, intensity: 2, color: '#ffffff', ambient: 0.6 },
+      material: { color: '#ffffff', metalness: 0, roughness: 1, texture: { source: 'image', src, repeat: 1 } },
+    });
+
+    await saveState({ images: [makeTexturedModel('data:image/png;base64,AAA')], stagePosition: { x: 0, y: 0 }, stageScale: 1 });
+
+    const spy = instrument();
+    await saveState({ images: [makeTexturedModel('data:image/png;base64,BBB')], stagePosition: { x: 0, y: 0 }, stageScale: 1 });
+    await saveState({ images: [makeTexturedModel('data:image/png;base64,BBB', 15)], stagePosition: { x: 0, y: 0 }, stageScale: 1 });
+    const puts = spy.puts();
+    spy.restore();
+
+    expect(puts).toBe(1);
+    const loaded = await loadState();
+    expect((loaded?.images[0] as CollageModel3D).material.texture).toEqual({
+      source: 'image',
+      src: 'data:image/png;base64,BBB',
+      repeat: 1,
+    });
   });
 });
 

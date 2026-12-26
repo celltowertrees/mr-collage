@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { BgProgressEvent } from '../utils/generateBackground';
+import type { BgProgressEvent } from '../services/openai';
 
 function ElapsedTimer({ startedAt }: { startedAt: number }) {
   const [elapsed, setElapsed] = useState(() => Math.floor((Date.now() - startedAt) / 1000));

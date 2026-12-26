@@ -5,7 +5,14 @@ import { loadModelRenderer } from '../utils/loadModelRenderer';
 import { clearMeasureCache, needsBake, rasterizeWordArt } from '../utils/wordArt';
 import { fontWeightFor, loadGoogleFontFace } from '../utils/googleFonts';
 import { downloadBlob, downloadURL } from '../utils/download';
-import { CARD_EXPORT_SCALE, cardExportSize, cardPaperId, cardPrintSizeIn, cardRect } from '../utils/card';
+import {
+  canvasToBlob,
+  captureStageRegion,
+  compositeCanvas,
+  decodeImage,
+  withHiddenNodes,
+} from '../utils/stageCapture';
+import { cardExportSize, cardPaperId, cardPrintSizeIn, cardRect } from '../utils/card';
 import { cardExportFilenames, expandCardPairs } from '../utils/cardPair';
 import { setPngDpi } from '../utils/pngDpi';
 import { setJpegDpi } from '../utils/jpegDpi';
@@ -27,9 +34,7 @@ const CARD_JPEG_QUALITY = 0.95;
 // A captured card canvas (already on white, at print size) as a file.
 async function encodeCard(canvas: HTMLCanvasElement, card: CollageCard, format: CardExportFormat) {
   const mime = format === 'png' ? 'image/png' : 'image/jpeg';
-  const blob = await new Promise<Blob | null>((resolve) =>
-    canvas.toBlob(resolve, mime, format === 'png' ? undefined : CARD_JPEG_QUALITY)
-  );
+  const blob = await canvasToBlob(canvas, mime, format === 'png' ? undefined : CARD_JPEG_QUALITY).catch(() => null);
   if (!blob) return null;
   const bytes = new Uint8Array(await blob.arrayBuffer());
   if (format === 'png') return new Blob([setPngDpi(bytes, CARD_EXPORT_DPI)], { type: 'image/png' });
@@ -64,38 +69,20 @@ export function useExports({ stageRef, images, selectedIds, stagePosition, stage
     const pixelRatio = 2;
     // Selection handles and card guides live on the other layers.
     const otherLayers = stage.getLayers().filter((l) => l !== layer);
-    const layersWereVisible = otherLayers.map((l) => l.visible());
-    otherLayers.forEach((l) => l.visible(false));
-    let dataUrl: string;
-    try {
-      dataUrl = stage.toDataURL({
+    const raw = withHiddenNodes(otherLayers, () =>
+      stage.toCanvas({
         x: rect.x - padding,
         y: rect.y - padding,
         width: rect.width + padding * 2,
         height: rect.height + padding * 2,
         pixelRatio,
-        mimeType: 'image/png',
-      });
-    } finally {
-      otherLayers.forEach((l, i) => l.visible(layersWereVisible[i]));
-    }
+      })
+    );
 
     // JPEG has no alpha channel, so transparent canvas pixels would otherwise
-    // composite to black. Draw the PNG capture over a white background first.
-    const img = new Image();
-    img.onload = () => {
-      const canvas = document.createElement('canvas');
-      canvas.width = img.width;
-      canvas.height = img.height;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(img, 0, 0);
-
-      downloadURL(canvas.toDataURL('image/jpeg', 0.95), 'collage.jpg');
-    };
-    img.src = dataUrl;
+    // composite to black. Composite onto white before encoding.
+    const canvas = compositeCanvas(raw, raw.width, raw.height, '#ffffff');
+    downloadURL(canvas.toDataURL('image/jpeg', 0.95), 'collage.jpg');
   }, [images, stageRef]);
 
   // One PNG per selected object, each holding just that object (with its
@@ -108,11 +95,9 @@ export function useExports({ stageRef, images, selectedIds, stagePosition, stage
 
     const layer = stage.findOne<Konva.Layer>('.content')!;
     const children = layer.getChildren();
-    const wasVisible = children.map((child) => child.visible());
     // The Transformer and previews sit on their own layers; none belong in an
     // object's PNG.
     const otherLayers = stage.getLayers().filter((l) => l !== layer);
-    const layersWereVisible = otherLayers.map((l) => l.visible());
     // 2x the object's own canvas size, whatever the current zoom.
     const pixelRatio = 2 / stage.scaleX();
     // Stacking order, so the numbering matches what's on screen bottom-up.
@@ -120,33 +105,26 @@ export function useExports({ stageRef, images, selectedIds, stagePosition, stage
     const targets = images.filter((obj) => obj.kind !== 'card' && selectedIds.includes(obj.id));
 
     const captures: { name: string; canvas: HTMLCanvasElement }[] = [];
-    try {
-      targets.forEach((obj, i) => {
-        // A masked image's shadow is drawn by a sibling node; take it along.
-        const parts = [stage.findOne(`#${obj.id}`), stage.findOne(`#${obj.id}-mask-shadow`)].filter(
-          (node): node is Konva.Node => !!node
-        );
-        if (parts.length === 0) return;
-        children.forEach((child) => child.visible(parts.includes(child)));
-        otherLayers.forEach((l) => l.visible(false));
-
+    targets.forEach((obj, i) => {
+      // A masked image's shadow is drawn by a sibling node; take it along.
+      const parts = [stage.findOne(`#${obj.id}`), stage.findOne(`#${obj.id}-mask-shadow`)].filter(
+        (node): node is Konva.Node => !!node
+      );
+      if (parts.length === 0) return;
+      const hidden = [...children.filter((child) => !parts.includes(child)), ...otherLayers];
+      const canvas = withHiddenNodes(hidden, () => {
         const rects = parts.map((node) => node.getClientRect());
         const x = Math.min(...rects.map((r) => r.x));
         const y = Math.min(...rects.map((r) => r.y));
         const width = Math.max(...rects.map((r) => r.x + r.width)) - x;
         const height = Math.max(...rects.map((r) => r.y + r.height)) - y;
-        captures.push({
-          name: `collage-${i + 1}-${obj.kind}.png`,
-          canvas: stage.toCanvas({ x, y, width, height, pixelRatio }),
-        });
+        return stage.toCanvas({ x, y, width, height, pixelRatio });
       });
-    } finally {
-      children.forEach((child, i) => child.visible(wasVisible[i]));
-      otherLayers.forEach((l, i) => l.visible(layersWereVisible[i]));
-    }
+      captures.push({ name: `collage-${i + 1}-${obj.kind}.png`, canvas });
+    });
 
     for (const { name, canvas } of captures) {
-      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+      const blob = await canvasToBlob(canvas, 'image/png').catch(() => null);
       if (!blob) continue;
       downloadBlob(blob, name);
       // Browsers can drop downloads fired in the same tick as each other.
@@ -172,44 +150,23 @@ export function useExports({ stageRef, images, selectedIds, stagePosition, stage
     const layer = stage.findOne<Konva.Layer>('.content')!;
     const papers = layer.find('.card-paper');
     const otherLayers = stage.getLayers().filter((l) => l !== layer);
-    const layersWereVisible = otherLayers.map((l) => l.visible());
-    const scale = stage.scaleX();
 
-    const captures: { card: CollageCard; canvas: HTMLCanvasElement }[] = [];
-    try {
-      otherLayers.forEach((l) => l.visible(false));
-      for (const card of targets) {
-        papers.forEach((paper) => paper.visible(paper.id() === cardPaperId(card.id)));
+    const captures = withHiddenNodes(otherLayers, () =>
+      targets.map((card) => {
+        const otherPapers = papers.filter((paper) => paper.id() !== cardPaperId(card.id));
         const rect = cardRect(card);
-        // Card-local → content → screen, the space toCanvas' region is in.
-        const topLeft = stage.getAbsoluteTransform().point({
+        const region = {
           x: card.x - card.width / 2 + rect.x,
           y: card.y - card.height / 2 + rect.y,
-        });
-        const raw = stage.toCanvas({
-          x: topLeft.x,
-          y: topLeft.y,
-          width: rect.width * scale,
-          height: rect.height * scale,
-          pixelRatio: CARD_EXPORT_SCALE / scale,
-        });
-        // toCanvas can land a pixel off the exact size after rounding; a print
-        // file needs the exact size, on white rather than transparent.
-        const size = cardExportSize(card);
-        const canvas = document.createElement('canvas');
-        canvas.width = size.width;
-        canvas.height = size.height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) continue;
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, size.width, size.height);
-        ctx.drawImage(raw, 0, 0, size.width, size.height);
-        captures.push({ card, canvas });
-      }
-    } finally {
-      papers.forEach((paper) => paper.visible(true));
-      otherLayers.forEach((l, i) => l.visible(layersWereVisible[i]));
-    }
+          width: rect.width,
+          height: rect.height,
+        };
+        const canvas = withHiddenNodes(otherPapers, () =>
+          captureStageRegion(stage, region, cardExportSize(card), { background: '#ffffff' })
+        );
+        return { card, canvas };
+      })
+    );
 
     for (const { card, canvas } of captures) {
       const format = card.exportFormat ?? 'png';
@@ -235,17 +192,10 @@ export function useExports({ stageRef, images, selectedIds, stagePosition, stage
     const naturalSizes: Record<string, { width: number; height: number }> = {};
     const croppedImages = images.filter((obj): obj is CollageImage => obj.kind === 'image' && !!obj.crop);
     await Promise.all(
-      croppedImages.map(
-        (img) =>
-          new Promise<void>((resolve) => {
-            const el = new window.Image();
-            el.onload = () => {
-              naturalSizes[img.id] = { width: el.naturalWidth, height: el.naturalHeight };
-              resolve();
-            };
-            el.src = img.src;
-          })
-      )
+      croppedImages.map(async (img) => {
+        const el = await decodeImage(img.src).catch(() => null);
+        if (el) naturalSizes[img.id] = { width: el.naturalWidth, height: el.naturalHeight };
+      })
     );
 
     // A static file can't carry the live WebGL renderer, so each 3D object is
@@ -261,18 +211,10 @@ export function useExports({ stageRef, images, selectedIds, stagePosition, stage
     await Promise.all(
       models
         .filter((model) => model.material.texture?.source === 'image')
-        .map(
-          (model) =>
-            new Promise<void>((resolve) => {
-              const el = new window.Image();
-              el.onload = () => {
-                textureImages.set(model.id, el);
-                resolve();
-              };
-              el.onerror = () => resolve();
-              el.src = (model.material.texture as { src: string }).src;
-            })
-        )
+        .map(async (model) => {
+          const el = await decodeImage((model.material.texture as { src: string }).src).catch(() => null);
+          if (el) textureImages.set(model.id, el);
+        })
     );
 
     const modelSnapshots: Record<string, string> = {};

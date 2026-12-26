@@ -1,5 +1,5 @@
 import { CardSide, CardSizeId, CollageObject, PrimitiveShape, Tool } from '../types';
-import type { VisionDetail } from '../utils/generateBackground';
+import type { VisionDetail } from '../services/openai';
 import { ToolsSection } from './toolbar/ToolsSection';
 import { ObjectSection } from './toolbar/ObjectSection';
 import { TextSection, WordArtStylesButton } from './toolbar/TextSection';
